@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Tidrapport</title>
-<meta name="claude:search" content="A Swedish time reporting form for a phone. A person sets up projects with their numbers, references and status, picks a project, enters hours, kilometres and a comment, saves, fixes earlier entries in a list below, and exports a month as an Excel file. A slide-out menu has pages for entry, projects, and Excel files, where several months are exported and earlier files restored. Yellow header, large text, one screen. Also known as a timesheet or tidrapport.">
+<meta name="claude:search" content="A Swedish time reporting form for a phone. A person sets up projects with their numbers, references and status, picks a project, enters hours, kilometres and a comment, saves, fixes earlier entries in a list below, and exports a month as an Excel file. A slide-out menu has pages for entry, a month overview, projects, and Excel files, where several months are exported and earlier files restored. Yellow header, large text, one screen. Also known as a timesheet or tidrapport.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'none'">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -11,7 +11,7 @@
 <link rel="apple-touch-icon" href="icon.png">
 <link rel="icon" href="icon.png">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#fff,#171612);--ink:light-dark(#191813,#f6f3e8);--soft:light-dark(#625f54,#b7b2a2);--line:light-dark(#8d897b,#77725f);--field:light-dark(#fff,#24221b);--bad:light-dark(#b3180c,#ff9b8f)}
+:root{color-scheme:light dark;--bg:light-dark(#fff,#171612);--ink:light-dark(#191813,#f6f3e8);--soft:light-dark(#625f54,#b7b2a2);--line:light-dark(#8d897b,#77725f);--field:light-dark(#fff,#24221b);--warn:light-dark(#8a4600,#ffb454);--bad:light-dark(#b3180c,#ff9b8f)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
@@ -37,8 +37,16 @@ button:disabled{opacity:.55}
 :focus-visible{outline:3px solid #2475d8;outline-offset:2px}
 #msg{margin:0;font-weight:600;min-height:1.45em}
 #msg.bad{color:var(--bad)}
+.warn{color:var(--warn)}
+#page-month p{margin:12px 0 0}
+#page-month p:empty{display:none}
+#monthMsg{font-weight:600}
+#totals{margin-top:16px}
+#totals li{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(76px,auto);gap:0 14px;padding:10px 0;border-bottom:1px solid var(--line)}
+#totals li:last-child{font-weight:700;border-bottom:0}
+.total{display:flex;justify-content:space-between;gap:12px}
 ul{list-style:none;margin:0;padding:0}
-#list li button{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 14px;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:12px 0;font-weight:400}
+#list li button,#days li button{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 14px;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:12px 0;font-weight:400}
 li b,li span{overflow-wrap:anywhere}
 li .n{text-align:right;font-weight:600}
 li .c{color:var(--soft);font-size:16px}
@@ -113,6 +121,15 @@ dialog div{display:grid;gap:10px}
 <div id="list"></div>
 </div>
 
+<div id="page-month" hidden>
+<label>Månad<select id="which"></select></label>
+<p id="monthMsg" role="status"></p>
+<ul id="totals"></ul>
+<p id="empty"></p>
+<h2>Dag för dag</h2>
+<div id="days"></div>
+</div>
+
 <div id="page-projects" hidden>
 <section id="nameList">
   <ul id="names"></ul>
@@ -150,12 +167,13 @@ dialog div{display:grid;gap:10px}
 <dialog id="drawer" aria-label="Meny">
 <nav>
   <button type="button" data-page="entry">Ny tid</button>
+  <button type="button" data-page="month">Månadsöversikt</button>
   <button type="button" data-page="projects">Projekt</button>
   <button type="button" data-page="files">Excel-filer</button>
 </nav>
 <button id="close" type="button">Stäng</button>
 </dialog>
-<script src="excel.js?v=5"></script>
-<script src="app.js?v=5"></script>
+<script src="excel.js?v=6"></script>
+<script src="app.js?v=6"></script>
 </body>
 </html>

@@ -12,6 +12,7 @@
 const $ = id => document.getElementById(id);
 const KEY = "tidrapport", DRAFT = "tidrapport-utkast";
 const SHOWN = 20;                    // antal poster i listan "Senaste"
+const DAY = 8;                       // varna när en dag får fler timmar än så här
 const REMIND_AFTER = 7 * 864e5;      // påminn överst efter sju dagar
 // Uppgifter om ett projekt. Alla är frivilliga och följer med i Excel, sist på varje rad.
 // En ny rad här räcker för att lägga till en uppgift. Lägg den sist.
@@ -28,6 +29,7 @@ let data;
 let editing = null;                  // Id för posten som ändras, annars null
 let dateTouched = false;
 let openProject = null;              // namnet på projektet som ändras, null för ett nytt
+let fromMonth = false;               // posten som ändras öppnades från månadsöversikten
 let fromEntry = false;               // projektsidan öppnades med knappen på sidan Ny tid
 
 // ---------- Hjälp ----------
@@ -35,6 +37,7 @@ const pad = n => String(n).padStart(2, "0");
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
 const toNumber = s => { s = s.trim().replace(/\s/g, "").replace(",", "."); return s === "" ? "" : /^\d*\.?\d+$|^\d+\.$/.test(s) ? Number(s) : NaN; };
 const show = n => String(n).replace(".", ",");
+const sum = (list, key) => Math.round(list.reduce((t, e) => t + (Number(e[key]) || 0), 0) * 100) / 100;
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const big = s => s[0].toUpperCase() + s.slice(1);
 const monthOf = date => date.slice(0, 7);
@@ -65,15 +68,17 @@ function touch(d, date) { d.changed[monthOf(date)] ??= Date.now(); }
 let page = "entry";
 function go(name) {
   page = name;
-  for (const p of ["entry", "projects", "files"]) $("page-" + p).hidden = p !== name;
+  for (const p of ["entry", "month", "projects", "files"]) $("page-" + p).hidden = p !== name;
   for (const b of document.querySelectorAll("#drawer nav button")) b.dataset.page === name ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current");
+  if (name !== "entry") fromMonth = false;
+  if (name === "month") { $("monthMsg").textContent = ""; drawOverview(); }
   if (name === "projects") showNames();
   if (name === "files") { resetFiles(); drawMonths(true); }
   setTitle();
   scrollTo(0, 0);
 }
 function setTitle() {
-  $("title").textContent = page === "files" ? "Excel-filer"
+  $("title").textContent = page === "files" ? "Excel-filer" : page === "month" ? "Översikt"
     : page === "projects" ? ($("add").hidden ? "Projekt" : openProject === null ? "Nytt projekt" : "Ändra projekt")
     : editing ? "Ändra post" : "Tidrapport";
 }
@@ -81,12 +86,23 @@ $("menu").onclick = () => $("drawer").showModal();
 $("close").onclick = () => $("drawer").close();
 $("drawer").onclick = ev => {
   const target = ev.target.closest("[data-page]");
-  if (target) { $("drawer").close(); fromEntry = false; go(target.dataset.page); }
+  if (target) { $("drawer").close(); fromEntry = fromMonth = false; go(target.dataset.page); }
   else if (ev.target === $("drawer") && ev.clientX < $("drawer").getBoundingClientRect().left) $("drawer").close();
 };
 
 // ---------- Formuläret ----------
-function say(text, bad) { $("msg").textContent = text; $("msg").classList.toggle("bad", !!bad); }
+function say(text, bad, warn) { $("msg").textContent = text; $("msg").classList.toggle("bad", !!bad); $("msg").classList.toggle("warn", !!warn); }
+// Text om dagen har fler än åtta timmar, annars "". extra är timmar som inte är sparade än.
+function longDay(date, start, extra = 0, without = null) {
+  const total = sum([...data.entries.filter(e => e.date === date && e.id !== without), { hours: extra }], "hours");
+  return total > DAY ? `${start} ${show(total)} timmar, mer än ${DAY}.` : "";
+}
+// Visas medan man skriver. Det går alltid att spara ändå.
+function warnLongDay() {
+  const hours = toNumber($("hours").value), date = $("date").value;
+  const text = hours > 0 && hours <= 24 && date ? longDay(date, "Dagen får", hours, editing) : "";
+  say(text, false, true);
+}
 function setProject(name) {
   if (name && ![...$("project").options].some(o => o.value === name)) $("project").add(new Option(name, name));
   $("project").value = name || "";
@@ -144,10 +160,17 @@ $("form").onsubmit = ev => {
       touch(d, entry.date);
     });
   } catch (e) { console.error(e); return say("Kunde inte spara i telefonen. Det du skrev är kvar här.", true); }
-  clearForm(); draw(); say(done);
+  clearForm(); draw();
+  const long = longDay(entry.date, dayName(entry.date) + " har");
+  finish(long ? done + " " + long : done, !!long);
   document.activeElement?.blur();
 };
-$("cancel").onclick = () => { clearForm(); say(""); };
+// Tillbaka till månadsöversikten om posten öppnades därifrån.
+function finish(text, warn) {
+  if (fromMonth) { go("month"); $("monthMsg").textContent = text; }
+  else say(text, false, warn);
+}
+$("cancel").onclick = () => { clearForm(); say(""); finish(""); };
 $("remove").onclick = () => {
   const e = data.entries.find(x => x.id === editing);
   if (!e) return;
@@ -162,10 +185,10 @@ $("yes").onclick = () => {
       const i = d.entries.findIndex(e => e.id === editing);
       if (i >= 0) { touch(d, d.entries[i].date); d.entries.splice(i, 1); }
     });
-    clearForm(); draw(); say("Borttagen.");
+    clearForm(); draw(); finish("Borttagen.");
   } catch (e) { console.error(e); say("Kunde inte ta bort posten.", true); }
 };
-$("form").addEventListener("input", e => { if (e.target.id === "date") dateTouched = true; say(""); keepDraft(); });
+$("form").addEventListener("input", e => { if (e.target.id === "date") dateTouched = true; warnLongDay(); keepDraft(); });
 
 // ---------- Projekt ----------
 function drawProjects() {
@@ -440,8 +463,28 @@ $("restore").onclick = () => {
 };
 
 // ---------- Listan ----------
+const make = (tag, text, cls = "") => { const x = document.createElement(tag); x.textContent = text; x.className = cls; return x; };
+const hoursText = v => v === "" ? "" : show(v) + " tim";
+const kmText = v => v === "" ? "" : show(v) + " km";
+// Skriver poster dag för dag. Ett tryck öppnar posten i formuläret.
+function drawEntries(box, entries, heading, open) {
+  let day, ul;
+  for (const e of entries) {
+    if (e.date !== day) {
+      day = e.date;
+      ul = document.createElement("ul"); box.append(heading(day), ul);
+    }
+    const li = document.createElement("li"), b = document.createElement("button");
+    b.type = "button";
+    b.append(make("b", e.project), make("span", hoursText(e.hours), "n"), make("span", e.comment, "c"), make("span", kmText(e.km), "c n"));
+    b.onclick = () => open(e);
+    li.append(b); ul.append(li);
+  }
+}
+function openEntry(e) { mode(e.id); dateTouched = true; fill(e); say(""); keepDraft(); scrollTo(0, 0); }
 function draw() {
   drawProjects(); drawExport();
+  if (page === "month") drawOverview();
   const list = $("list"); list.replaceChildren();
   if (!data.entries.length) { list.textContent = "Här visas det du sparar. Har du bytt telefon? Tryck på Meny, välj Excel-filer och återställ först."; return; }
   // Nyast datum först. Samma dag: senast inlagd först.
@@ -449,26 +492,10 @@ function draw() {
   let shown = SHOWN;
   const render = () => {
     list.replaceChildren();
-    let day, ul;
-    for (const e of sorted.slice(0, shown)) {
-      if (e.date !== day) {
-        day = e.date;
-        const h = document.createElement("h3"); h.textContent = dayName(day);
-        ul = document.createElement("ul"); list.append(h, ul);
-      }
-      const li = document.createElement("li"), b = document.createElement("button");
-      const cell = (tag, cls, text) => { const x = document.createElement(tag); x.className = cls; x.textContent = text; b.append(x); };
-      cell("b", "", e.project);
-      cell("span", "n", e.hours === "" ? "" : show(e.hours) + " tim");
-      cell("span", "c", e.comment);
-      cell("span", "c n", e.km === "" ? "" : show(e.km) + " km");
-      b.type = "button";
-      b.onclick = () => { mode(e.id); dateTouched = true; fill(e); say(""); keepDraft(); scrollTo(0, 0); };
-      li.append(b); ul.append(li);
-    }
+    drawEntries(list, sorted.slice(0, shown), day => make("h3", dayName(day)), e => { fromMonth = false; openEntry(e); });
     if (sorted.length > shown) {
-      const more = document.createElement("button");
-      more.className = "more"; more.type = "button"; more.textContent = "Visa fler";
+      const more = make("button", "Visa fler", "more");
+      more.type = "button";
       more.onclick = () => { shown += SHOWN; render(); };
       list.append(more);
     }
@@ -476,11 +503,46 @@ function draw() {
   render();
 }
 
+// ---------- Månadsöversikt ----------
+function drawOverview() {
+  const now = monthOf(today()), months = [...new Set([now, ...data.entries.map(e => monthOf(e.date))])].sort().reverse();
+  const chosen = $("which").value;
+  $("which").replaceChildren(...months.map(m => new Option(big(monthName(m)), m)));
+  $("which").value = months.includes(chosen) ? chosen : now;
+  const month = $("which").value;
+  const entries = data.entries.filter(e => monthOf(e.date) === month).sort((a, b) => a.date.localeCompare(b.date));
+  const names = [...new Set(entries.map(e => e.project))].sort((a, b) => a.localeCompare(b, "sv"));
+  const row = (name, list) => {
+    const li = document.createElement("li");
+    li.append(make("span", name), make("span", show(sum(list, "hours")) + " tim", "n"), make("span", show(sum(list, "km")) + " km", "n"));
+    return li;
+  };
+  $("totals").replaceChildren(...names.map(n => row(n, entries.filter(e => e.project === n))), row("Totalt", entries));
+  // Vardagar till och med i går utan någon post. Helgdagar räknas som vanliga vardagar.
+  const used = new Set(entries.map(e => e.date)), empty = [];
+  for (const d = new Date(month + "-01T12:00:00"); ; d.setDate(d.getDate() + 1)) {
+    const iso = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    if (monthOf(iso) !== month || iso >= today()) break;
+    if (d.getDay() % 6 && !used.has(iso)) empty.push(d.getDate());
+  }
+  $("empty").textContent = entries.length && empty.length ? "Vardagar utan tid: " + empty.join(", ") + "." : "";
+  $("days").replaceChildren();
+  if (!entries.length) $("days").textContent = "Inga tider den här månaden.";
+  drawEntries($("days"), entries, day => {
+    const total = sum(entries.filter(e => e.date === day), "hours");
+    const h = make("h3", dayName(day), "total");
+    h.append(make("span", show(total) + " tim", total > DAY ? "warn" : ""));
+    return h;
+  }, e => { go("entry"); fromMonth = true; openEntry(e); });
+}
+$("which").onchange = () => { $("monthMsg").textContent = ""; drawOverview(); };
+
 // Appen kan ligga öppen i flera dagar: rätta datum och påminnelse när den visas igen.
 document.addEventListener("visibilitychange", () => {
   if (document.hidden || !data) return;
   if (!editing && !dateTouched) $("date").value = today();
   drawExport();
+  if (page === "month") drawOverview();
   if (page === "files" && !picked) drawMonths();
 });
 
