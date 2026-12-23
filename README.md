@@ -20,13 +20,15 @@ A phone page for logging project, hours, kilometres and a comment, with an Excel
 
 If all entries for a day add up to more than 8 hours, the app says so. It can always be saved anyway. Public holidays are not known to the app, so they turn red in the calendar.
 
+A comment can have at most 100 characters. Longer comments saved earlier are kept as they are.
+
 **Rensa** empties the entry form. It never touches saved entries.
 
 Exporting several months gives one file per month, shared together. The app shows when a month was last exported from this phone, but it can't check that the file was actually saved in OneDrive.
 
 ## Projects
 
-- Each project holds the name, customer, project number, the customer's project number, order number and reference, whether the customer requires a diary (**Kräver dagbok**), the hourly rate (**Debitering per timme**) and a status. Only the name is required.
+- Each project holds the name, customer, internal project number, the customer's project number, order number and reference, whether the customer requires a diary (**Kräver dagbok**), the hourly rate (**Debitering per timme**) and a status. Only the name is required.
 - With Kräver dagbok ticked, an entry can't be saved without a comment. Older entries without one are kept, and the export says how many there are.
 - The hourly rate has no history. A month exported again gets the current rate, so add a new project if the price changes and old months must keep theirs.
 - A project with the status Avslutat is hidden when entering time. Its old entries stay.
@@ -35,7 +37,7 @@ Exporting several months gives one file per month, shared together. The app show
 
 ## The Excel file
 
-1. `Tid`: the raw data. Columns: Datum, Projekt, Timmar, Km, Kommentar, Kund, Projektnummer, Kundens projektnummer, Kundens ordernummer, Kundens referens, Kräver dagbok, Debitering per timme. Older files have fewer columns.
+1. `Tid`: the raw data. Columns: Datum, Projektnamn, Timmar, Km, Kommentar, Kund, Internt projektnummer, Kundens projektnummer, Kundens ordernummer, Kundens referens, Kräver dagbok, Debitering per timme. Older files have fewer columns, and call two of them Projekt and Projektnummer. Restore reads both.
 2. `Fakturaunderlag`: the invoice basis, with one row per project that has hours or km that month. Debitering comes from the project. The km price is filled in as 7.5 on each row and can be changed there. Tidigare Faktura is left empty.
 3. One diary per project marked Kräver dagbok, named after the project with `Dagbok` at the end. Excel allows 31 characters in a sheet name, so long names are cut.
 

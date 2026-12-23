@@ -29,7 +29,7 @@ const Sheets = (() => {
   // Faktureringsfilen och Återställ läser bladet Tid efter kolumnernas namn.
   // Byt inte namn på bladet eller kolumnerna, och lägg nya kolumner sist.
   function raw(entries, details) {
-    const columns = [["Datum", 13], ["Projekt", 28], ["Timmar", 10], ["Km", 10], ["Kommentar", 60], ...details.map(([, label]) => [label, 24])];
+    const columns = [["Datum", 13], ["Projektnamn", 28], ["Timmar", 10], ["Km", 10], ["Kommentar", 60], ...details.map(([, label]) => [label, 24])];
     const s = Excel.sheet("Tid", columns.map(c => c[1]));
     s.freeze = 1;
     columns.forEach(([name], i) => s.set(i, 1, name, { b: true }));
@@ -118,8 +118,8 @@ const Sheets = (() => {
       s.set(0, 1, p.customer || name, { b: true, size: 20 }); s.heights[1] = 28;
       s.set(0, 2, `Dagbok ${MONTHS[Number(month.slice(5)) - 1].toLowerCase()} ${month.slice(0, 4)}`, { size: 14 }); s.heights[2] = 21;
       let row = 3;
-      for (const [label, text] of [["Projekt", name], ["Projektnr", p.customerNumber], ["Ordernr", p.order], ["Referens", p.reference]])
-        if (text) { s.set(0, row, label, { color: "666666" }); s.set(1, row++, text); }
+      for (const [label, text] of [["Projektnamn", name], ["Internt projektnummer", p.number], ["Kundens projektnummer", p.customerNumber], ["Kundens referens", p.reference], ["Kundens ordernummer", p.order]])
+        if (text) { s.set(0, row, label, { color: "666666" }); s.set(2, row++, text); }
       row++;
       ["Datum", "Dag", "Utfört arbete", "Timmar"].forEach((h, i) => s.set(i, row, h, { b: true, top: true, bottom: true, h: i === 3 ? "right" : "left" }));
       s.freeze = row; s.repeat = `$${row}:$${row}`;

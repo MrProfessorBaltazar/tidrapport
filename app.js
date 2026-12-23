@@ -13,18 +13,21 @@ const $ = id => document.getElementById(id);
 const KEY = "tidrapport", DRAFT = "tidrapport-utkast";
 const SHOWN = 20;                    // antal poster i listan "Senaste"
 const DAY = 8;                       // en hel arbetsdag: grön i kalendern, varning om det blir mer
+const MAX_COMMENT = 100;             // tecken, äldre längre kommentarer lämnas orörda
 const REMIND_AFTER = 7 * 864e5;      // påminn överst efter sju dagar
 // Uppgifter om ett projekt. Alla är frivilliga och följer med i Excel, sist på varje rad.
 // En ny rad här räcker för att lägga till en uppgift. Lägg den sist.
 const DETAILS = [
   ["customer", "Kund"],
-  ["number", "Projektnummer"],
+  ["number", "Internt projektnummer"],
   ["customerNumber", "Kundens projektnummer"],
   ["order", "Kundens ordernummer"],
   ["reference", "Kundens referens"],
   ["diary", "Kräver dagbok", "check"],            // kryssruta: "Ja" eller tomt
   ["rate", "Debitering per timme", "number"]      // kronor, sparas som text med punkt: "650.5"
 ];
+// Rubriker som har bytt namn i Excel. Filer från tidigare versioner ska gå att återställa.
+const OLD_NAMES = { "Projektnamn": "Projekt", "Internt projektnummer": "Projektnummer" };
 const ONGOING = "Pågående", ENDED = "Avslutat";
 const STATUSES = [ONGOING, ENDED];
 let data;
@@ -110,13 +113,25 @@ function warnLongDay() {
 function setProject(name) {
   if (name && ![...$("project").options].some(o => o.value === name)) $("project").add(new Option(name, name));
   $("project").value = name || "";
-  hintDiary();
+  showChosen();
 }
-function hintDiary() { $("comment").placeholder = needsDiary($("project").value) ? "Krävs, kunden vill ha dagbok" : ""; }
+// Kund och nummer under listan, så att man ser att det är rätt projekt.
+function showChosen() {
+  const p = byName($("project").value);
+  $("chosen").textContent = [p?.customer && "Kund: " + p.customer, p?.number && "Internt projektnummer: " + p.number].filter(Boolean).join("\n");
+  $("comment").placeholder = p?.diary ? "Krävs, kunden vill ha dagbok" : "";
+}
+// Räknaren syns först när det börjar bli fullt.
+function countComment() {
+  const n = $("comment").value.length;
+  $("count").textContent = n >= MAX_COMMENT * 0.8 ? `${n} av ${MAX_COMMENT} tecken` : "";
+}
+$("comment").maxLength = MAX_COMMENT;
 function fill(e) {
   setProject(e.project);
   $("hours").value = show(e.hours); $("km").value = show(e.km);
   $("date").value = e.date; $("comment").value = e.comment;
+  countComment();
 }
 function mode(id) {
   editing = id;
@@ -155,9 +170,12 @@ $("form").onsubmit = ev => {
   if (!hours && !km) return stop("hours", "Fyll i timmar.");
   if (!$("date").value) return stop("date", "Välj ett datum.");
   if (needsDiary($("project").value) && !$("comment").value.trim()) return stop("comment", "Kunden kräver dagbok. Skriv en kommentar.");
+  const comment = $("comment").value.trim();
+  if (comment.length > MAX_COMMENT && comment !== data.entries.find(e => e.id === editing)?.comment)
+    return stop("comment", `Kommentaren får ha högst ${MAX_COMMENT} tecken.`);
   const entry = {
     id: editing || newId(),
-    date: $("date").value, project: $("project").value, hours, km, comment: $("comment").value.trim()
+    date: $("date").value, project: $("project").value, hours, km, comment
   };
   const done = editing ? "Ändringen är sparad." : "Sparat.";
   try {
@@ -198,7 +216,7 @@ $("yes").onclick = () => {
     clearForm(); draw(); finish("Borttagen.");
   } catch (e) { console.error(e); say("Kunde inte ta bort posten.", true); }
 };
-$("form").addEventListener("input", e => { if (e.target.id === "date") dateTouched = true; hintDiary(); warnLongDay(); keepDraft(); });
+$("form").addEventListener("input", e => { if (e.target.id === "date") dateTouched = true; showChosen(); countComment(); warnLongDay(); keepDraft(); });
 
 // ---------- Projekt ----------
 function drawProjects() {
@@ -386,9 +404,9 @@ $("sendMany").onclick = async () => { $("sendMsg").textContent = await exportMon
 // Läser en exporterad fil. Kolumnerna hittas på namn, så äldre filer med färre kolumner fungerar.
 async function readExport(file) {
   const { rows, title, keywords, created } = await Excel.read(file, "Tid");
-  const top = rows.findIndex(r => r.includes("Datum") && r.includes("Projekt") && r.includes("Timmar"));
+  const top = rows.findIndex(r => r.includes("Datum") && r.includes("Timmar") && (r.includes("Projektnamn") || r.includes("Projekt")));
   if (top < 0) throw new Error("Rubrikerna saknas");
-  const column = name => rows[top].indexOf(name);
+  const column = name => rows[top].indexOf(rows[top].includes(name) ? name : OLD_NAMES[name]);
   const month = (title + " " + file.name).match(/\d{4}-\d{2}/)?.[0];
   if (!month) throw new Error("Månaden saknas i filnamnet");
   const entries = [];
@@ -400,7 +418,7 @@ async function readExport(file) {
     if (r.every(v => v === "")) continue;
     const d = get("Datum");
     const date = typeof d === "number" ? new Date(Math.round((d - 25569) * 864e5)).toISOString().slice(0, 10) : d.trim();
-    const e = { date, project: tidy(text("Projekt")), hours: amount("Timmar"), km: amount("Km"), comment: text("Kommentar"), details: {} };
+    const e = { date, project: tidy(text("Projektnamn")), hours: amount("Timmar"), km: amount("Km"), comment: text("Kommentar"), details: {} };
     for (const [key, label, type] of DETAILS) {
       const value = type === "number" ? amount(label) : tidy(text(label));
       e.details[key] = Number.isNaN(value) ? "" : String(value);

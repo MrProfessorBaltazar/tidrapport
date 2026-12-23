@@ -80,7 +80,9 @@ dialog div{display:grid;gap:10px}
 #drawer nav button[aria-current]{background:#ffd21f;color:#191813}
 #page-projects>*,#page-files>h2:first-child{margin-top:0}
 #nameMsg{margin:0;font-weight:600;color:var(--bad)}
-#nameMsg:empty{display:none}
+#nameMsg:empty,#chosen:empty,#count:empty{display:none}
+#chosen{margin:-6px 0 0;white-space:pre-line;overflow-wrap:anywhere;font-size:17px}
+#count{color:var(--soft);font-size:16px;font-weight:400}
 #details{display:grid;gap:16px}
 .check{display:flex;align-items:center;gap:14px;min-height:54px}
 .check input{flex:none;width:28px;height:28px;min-height:0;margin:0;padding:0;appearance:auto;-webkit-appearance:auto;accent-color:light-dark(#191813,#ffd21f)}
@@ -118,11 +120,12 @@ dialog div{display:grid;gap:10px}
 <div id="page-entry">
 <form id="form" autocomplete="off" novalidate>
   <label class="wide">Projekt<select id="project"></select></label>
+  <p id="chosen" class="wide" role="status"></p>
   <button id="projects" class="wide" type="button">Hantera projekt</button>
   <label>Timmar<input id="hours" inputmode="decimal" placeholder="7,5"></label>
   <label>Körda km<input id="km" inputmode="decimal" placeholder="Valfritt"></label>
   <label class="wide">Datum<input id="date" type="date"></label>
-  <label class="wide">Kommentar<textarea id="comment" rows="2"></textarea></label>
+  <label class="wide">Kommentar<textarea id="comment" rows="2"></textarea><span id="count"></span></label>
   <p id="msg" class="wide" role="status"></p>
   <div id="saveRow" class="wide"><button id="save" class="main">Spara</button><button id="clear" type="button">Rensa</button></div>
   <button id="cancel" type="button" hidden>Avbryt</button>
@@ -155,7 +158,7 @@ dialog div{display:grid;gap:10px}
   <button id="new" class="main" type="button">Nytt projekt</button>
 </section>
 <form id="add" autocomplete="off" novalidate hidden>
-  <label class="wide">Namn<input id="name"></label>
+  <label class="wide">Projektnamn<input id="name"></label>
   <div id="details" class="wide"></div>
   <label class="wide">Status<select id="status"></select></label>
   <p id="nameMsg" class="wide" role="status"></p>
@@ -192,8 +195,8 @@ dialog div{display:grid;gap:10px}
 </nav>
 <button id="close" type="button">Stäng</button>
 </dialog>
-<script src="excel.js?v=8"></script>
-<script src="sheets.js?v=8"></script>
-<script src="app.js?v=8"></script>
+<script src="excel.js?v=9"></script>
+<script src="sheets.js?v=9"></script>
+<script src="app.js?v=9"></script>
 </body>
 </html>
