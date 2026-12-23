@@ -1,7 +1,9 @@
 // Tidrapport: sparar tider i telefonen och gör en Excel-fil per månad.
 // Allt ligger i localStorage under en enda nyckel:
 //   entries   [{ id, date, project, hours, km, comment }]
-//   projects  ["Namn", ...]
+//   projects  [{ name, customer, number, customerNumber, order, reference, status }]
+//   phone     slumpat namn på den här telefonen, skrivs i exporterna
+//   restored  { "2026-12": true }  månader som hämtats från en Excel-fil
 //   changed   { "2026-12": tid }  månader med ändringar som inte är exporterade
 "use strict";
 {
@@ -9,6 +11,17 @@ const $ = id => document.getElementById(id);
 const KEY = "tidrapport", DRAFT = "tidrapport-utkast";
 const SHOWN = 20;                    // antal poster i listan "Senaste"
 const REMIND_AFTER = 7 * 864e5;      // påminn överst efter sju dagar
+// Uppgifter om ett projekt. Alla är frivilliga och följer med i Excel, sist på varje rad.
+// En ny rad här räcker för att lägga till en uppgift. Lägg den sist.
+const DETAILS = [
+  ["customer", "Kund"],
+  ["number", "Projektnummer"],
+  ["customerNumber", "Kundens projektnummer"],
+  ["order", "Kundens ordernummer"],
+  ["reference", "Kundens referens"]
+];
+const ONGOING = "Pågående", ENDED = "Avslutat";
+const STATUSES = [ONGOING, ENDED];
 let data;
 let editing = null;                  // Id för posten som ändras, annars null
 let dateTouched = false;
@@ -18,6 +31,7 @@ const pad = n => String(n).padStart(2, "0");
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
 const toNumber = s => { s = s.trim().replace(/\s/g, "").replace(",", "."); return s === "" ? "" : /^\d*\.?\d+$|^\d+\.$/.test(s) ? Number(s) : NaN; };
 const show = n => String(n).replace(".", ",");
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const big = s => s[0].toUpperCase() + s.slice(1);
 const monthOf = date => date.slice(0, 7);
 const monthName = m => new Date(m + "-15T12:00:00").toLocaleDateString("sv-SE", { month: "long", year: "numeric" });
@@ -27,6 +41,9 @@ const dayName = iso => iso === today() ? "I dag" : big(new Date(iso + "T12:00:00
 function load() {
   const saved = localStorage.getItem(KEY);
   data = saved ? JSON.parse(saved) : { entries: [], projects: [], changed: {} };
+  // Första versionen sparade bara projektens namn.
+  data.projects = data.projects.map(p => typeof p === "string" ? { name: p, status: ONGOING } : p);
+  data.restored ??= {};
 }
 // Ändrar en färsk kopia och sparar den. Går det inte att spara ändras ingenting.
 function update(change) {
@@ -35,6 +52,8 @@ function update(change) {
   try { localStorage.setItem(KEY, JSON.stringify(data)); }
   catch (e) { load(); throw e; }
 }
+const byName = name => data.projects.find(p => p.name === name);
+const ongoing = () => data.projects.filter(p => p.status !== ENDED).map(p => p.name);
 function touch(d, date) { d.changed[monthOf(date)] ??= Date.now(); }
 
 // ---------- Formuläret ----------
@@ -57,7 +76,7 @@ function mode(id) {
 function clearForm() {
   mode(null); dateTouched = false;
   const last = data.entries.at(-1)?.project;
-  fill({ project: data.projects.includes(last) ? last : "", hours: "", km: "", date: today(), comment: "" });
+  fill({ project: ongoing().includes(last) ? last : "", hours: "", km: "", date: today(), comment: "" });
   try { localStorage.removeItem(DRAFT); } catch {}
 }
 function keepDraft() {
@@ -77,14 +96,14 @@ $("form").onsubmit = ev => {
   ev.preventDefault();
   const hours = toNumber($("hours").value), km = toNumber($("km").value);
   const stop = (field, text) => { say(text, true); $(field).focus(); };
-  if (!data.projects.length && !$("project").value) return stop("projects", "Lägg till ett projekt först.");
+  if (!ongoing().length && !$("project").value) return stop("projects", "Lägg till ett projekt först.");
   if (!$("project").value) return stop("project", "Välj ett projekt.");
   if (Number.isNaN(hours) || hours > 24) return stop("hours", "Skriv timmar som 7,5. Högst 24.");
   if (Number.isNaN(km)) return stop("km", "Skriv km som en siffra.");
   if (!hours && !km) return stop("hours", "Fyll i timmar.");
   if (!$("date").value) return stop("date", "Välj ett datum.");
   const entry = {
-    id: editing || Date.now().toString(36) + Math.random().toString(36).slice(2, 7),
+    id: editing || newId(),
     date: $("date").value, project: $("project").value, hours, km, comment: $("comment").value.trim()
   };
   const done = editing ? "Ändringen är sparad." : "Sparat.";
@@ -120,32 +139,86 @@ $("yes").onclick = () => {
 $("form").addEventListener("input", e => { if (e.target.id === "date") dateTouched = true; say(""); keepDraft(); });
 
 // ---------- Projekt ----------
+let openProject = null;              // namnet på projektet som ändras, null för ett nytt
 function drawProjects() {
   const chosen = $("project").value;
-  $("project").replaceChildren(new Option("Välj projekt", ""), ...data.projects.map(p => new Option(p, p)));
-  setProject(editing || data.projects.includes(chosen) ? chosen : "");
-  $("names").replaceChildren(...data.projects.map(p => {
-    const li = document.createElement("li"), name = document.createElement("span"), b = document.createElement("button");
-    name.textContent = p; b.textContent = "Ta bort"; b.type = "button"; b.setAttribute("aria-label", "Ta bort " + p);
-    b.onclick = () => changeProjects(d => { d.projects = d.projects.filter(x => x !== p); });
-    li.append(name, b);
+  $("project").replaceChildren(new Option("Välj projekt", ""), ...ongoing().map(p => new Option(p, p)));
+  setProject(editing || ongoing().includes(chosen) ? chosen : "");
+  // Pågående först, sedan avslutade.
+  const sorted = STATUSES.flatMap(s => data.projects.filter(p => p.status === s));
+  $("names").replaceChildren(...sorted.map(p => {
+    const li = document.createElement("li"), b = document.createElement("button");
+    const name = document.createElement("b"), info = document.createElement("span");
+    name.textContent = p.name;
+    info.textContent = [p.customer, p.number, p.status].filter(Boolean).join(", ");
+    b.type = "button"; b.append(name, info);
+    b.onclick = () => showProject(p);
+    li.append(b);
     return li;
   }));
 }
+function showNames() {
+  $("nameList").hidden = false; $("add").hidden = true;
+  $("editTitle").textContent = "Projekt";
+}
+function showProject(p) {
+  openProject = p ? p.name : null;
+  $("nameList").hidden = true; $("add").hidden = false;
+  $("editTitle").textContent = p ? "Ändra projekt" : "Nytt projekt";
+  $("name").value = p ? p.name : "";
+  for (const [key] of DETAILS) $("p-" + key).value = p?.[key] || "";
+  $("status").value = p ? p.status : ONGOING;
+  $("nameMsg").textContent = "";
+  $("drop").hidden = !p || data.entries.some(e => e.project === p.name);   // projekt med tider avslutas i stället
+  $("edit").scrollTop = 0;
+}
 function changeProjects(change) {
-  try { update(change); $("nameMsg").textContent = ""; drawProjects(); return true; }
+  try { update(change); return true; }
   catch (e) { console.error(e); $("nameMsg").textContent = "Kunde inte spara i telefonen."; return false; }
 }
-$("projects").onclick = () => { $("name").value = ""; $("nameMsg").textContent = ""; $("edit").showModal(); };
+const tidy = s => s.trim().replace(/\s+/g, " ");
+$("details").replaceChildren(...DETAILS.map(([key, label]) => {
+  const l = document.createElement("label"), i = document.createElement("input");
+  i.id = "p-" + key; l.append(label, i);
+  return l;
+}));
+$("status").replaceChildren(...STATUSES.map(s => new Option(s, s)));
+$("projects").onclick = () => { showNames(); if (!data.projects.length) showProject(null); $("edit").showModal(); };
+$("new").onclick = () => showProject(null);
+$("back").onclick = () => data.projects.length ? showNames() : $("edit").close();
 $("done").onclick = () => $("edit").close();
 $("add").onsubmit = ev => {
   ev.preventDefault();
-  const name = $("name").value.trim().replace(/\s+/g, " ");
-  if (!name) return;
-  if (data.projects.some(p => p.toLowerCase() === name.toLowerCase())) { $("nameMsg").textContent = "Projektet finns redan."; return; }
-  if (changeProjects(d => { d.projects.push(name); d.projects.sort((a, b) => a.localeCompare(b, "sv")); })) {
-    setProject(name); keepDraft(); say(""); $("edit").close();
+  const p = { name: tidy($("name").value), status: $("status").value };
+  for (const [key] of DETAILS) p[key] = tidy($("p-" + key).value);
+  if (!p.name) { $("nameMsg").textContent = "Skriv ett namn."; $("name").focus(); return; }
+  if (data.projects.some(x => x.name !== openProject && x.name.toLowerCase() === p.name.toLowerCase())) {
+    $("nameMsg").textContent = "Projektet finns redan."; return;
   }
+  const old = openProject && byName(openProject), was = $("project").value;
+  const differs = p.name !== (old?.name ?? p.name) || DETAILS.some(([key]) => p[key] !== (old?.[key] || ""));
+  if (!changeProjects(d => {
+    d.projects = d.projects.filter(x => x.name !== openProject).concat({ ...old, ...p });
+    d.projects.sort((a, b) => a.name.localeCompare(b.name, "sv"));
+    // Tiderna följer med till ett nytt namn, och månader där projektet finns behöver exporteras igen.
+    for (const e of d.entries) if (e.project === (openProject ?? p.name)) {
+      e.project = p.name;
+      if (differs) touch(d, e.date);
+    }
+  })) return;
+  draw();
+  if (openProject === null) {
+    if (p.status !== ENDED && !editing) setProject(p.name);
+    $("edit").close();
+  } else {
+    if (was === openProject && (editing || p.status !== ENDED)) setProject(p.name);
+    showNames();
+  }
+  keepDraft(); say("");
+};
+$("drop").onclick = () => {
+  if (data.entries.some(e => e.project === openProject)) return;
+  if (changeProjects(d => { d.projects = d.projects.filter(x => x.name !== openProject); })) { drawProjects(); keepDraft(); showNames(); }
 };
 
 // ---------- Till Excel ----------
@@ -168,10 +241,14 @@ $("send").onclick = async () => {
   const month = $("month").value;
   const rows = data.entries.filter(e => monthOf(e.date) === month)
     .sort((a, b) => a.date.localeCompare(b.date))
-    .map(e => [e.date, e.project, e.hours, e.km, e.comment]);
+    .map(e => [e.date, e.project, e.hours, e.km, e.comment, ...DETAILS.map(([key]) => byName(e.project)?.[key] || "")]);
+  // Faktureringsfilen läser kolumnerna efter namn. Byt inte namn på dem, och lägg nya sist.
+  const columns = [["Datum", 13], ["Projekt", 28], ["Timmar", 10], ["Km", 10], ["Kommentar", 60], ...DETAILS.map(([, label]) => [label, 24])];
   const before = data.changed[month];
   const name = `Tidrapport ${month}.xlsx`;           // samma namn varje gång, så att den nya ersätter den gamla
-  const file = new File([Excel.make(rows)], name, { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+  if (!data.phone) try { update(d => { d.phone = newId(); }); } catch (e) { console.error(e); }
+  const info = { title: "Tidrapport " + month, keywords: data.phone || "" };
+  const file = new File([Excel.make(columns, rows, info)], name, { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
   try {
     if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file] });
     else {
@@ -187,11 +264,107 @@ $("send").onclick = async () => {
   drawExport();
 };
 
+// ---------- Återställ ----------
+// Läser en exporterad fil. Kolumnerna hittas på namn, så äldre filer med färre kolumner fungerar.
+async function readExport(file) {
+  const { rows, title, keywords, created } = await Excel.read(file, "Tid");
+  const top = rows.findIndex(r => r.includes("Datum") && r.includes("Projekt") && r.includes("Timmar"));
+  if (top < 0) throw new Error("Rubrikerna saknas");
+  const column = name => rows[top].indexOf(name);
+  const month = (title + " " + file.name).match(/\d{4}-\d{2}/)?.[0];
+  if (!month) throw new Error("Månaden saknas i filnamnet");
+  const entries = [];
+  let skipped = 0;
+  for (const r of rows.slice(top + 1)) {
+    const get = name => r[column(name)] ?? "";
+    const text = name => String(get(name)).trim();
+    const amount = name => { const v = get(name); return typeof v === "number" ? Math.round(v * 1e6) / 1e6 : toNumber(v); };
+    if (r.every(v => v === "")) continue;
+    const d = get("Datum");
+    const date = typeof d === "number" ? new Date(Math.round((d - 25569) * 864e5)).toISOString().slice(0, 10) : d.trim();
+    const e = { date, project: tidy(text("Projekt")), hours: amount("Timmar"), km: amount("Km"), comment: text("Kommentar"), details: {} };
+    for (const [key, label] of DETAILS) e.details[key] = tidy(text(label));
+    if (monthOf(date) !== month || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !e.project || Number.isNaN(e.hours) || Number.isNaN(e.km) || (!e.hours && !e.km)) skipped++;
+    else entries.push(e);
+  }
+  return { name: file.name, month, phone: keywords, created, entries, skipped };
+}
+// Lägger in filerna i d och berättar vad som hände. Det som redan finns i telefonen ändras aldrig.
+function restore(d, files) {
+  const notes = [];
+  let added = 0;
+  const months = [...new Set(files.map(f => f.month))].sort().reverse();   // nyast först, så att de senaste uppgifterna gäller
+  for (const month of months) {
+    const here = d.entries.filter(e => monthOf(e.date) === month);
+    // Från den här telefonen, redan återställd eller utan avsändare: då kan tiderna redan finnas här, kanske ändrade.
+    let picked = files.filter(f => f.month === month && !(here.length && (!f.phone || f.phone === d.phone || d.restored[month])));
+    if (!picked.length) { notes.push(`${big(monthName(month))}: finns redan i telefonen och ändras inte.`); continue; }
+    const newest = Math.max(...picked.map(f => f.created));
+    picked = picked.filter(f => f.created === newest);
+    if (new Set(picked.map(f => JSON.stringify(f.entries))).size > 1)
+      throw { text: `Det går inte att se vilken fil för ${monthName(month)} som är nyast. Välj bara den senaste.` };
+    const file = picked[0];
+    const same = e => JSON.stringify([e.date, e.project.toLowerCase(), e.hours, e.km, e.comment]);
+    const left = here.map(same);
+    let count = 0, differs = here.length > 0;
+    for (const { details, ...e } of file.entries) {
+      let p = d.projects.find(x => x.name.toLowerCase() === e.project.toLowerCase());
+      if (!p) d.projects.push(p = { name: e.project, status: ONGOING, ...details });
+      if (DETAILS.some(([key]) => (p[key] || "") !== details[key])) differs = true;
+      e.project = p.name;
+      const i = left.indexOf(same(e));
+      if (i >= 0) { left.splice(i, 1); continue; }        // exakt samma post finns redan
+      d.entries.push({ id: newId(), ...e });
+      count++;
+    }
+    d.restored[month] = true;
+    if (differs) d.changed[month] ??= Date.now();         // filen och telefonen är inte lika, så exportera igen
+    added += count;
+    notes.push(`${big(monthName(month))}: ${count} ${count === 1 ? "post" : "poster"} läggs till.` + (file.skipped ? ` ${file.skipped} ${file.skipped === 1 ? "rad" : "rader"} går inte att läsa och hoppas över.` : ""));
+  }
+  d.projects.sort((a, b) => a.name.localeCompare(b.name, "sv"));
+  return { notes, added };
+}
+let picked = null;                   // inlästa filer som väntar på Återställ
+function tell(lines, bad) {
+  $("found").replaceChildren(...lines.map(t => { const p = document.createElement("p"); p.textContent = t; return p; }));
+  $("found").classList.toggle("bad", !!bad);
+}
+function resetMenu() { picked = null; $("files").value = ""; $("restore").hidden = true; $("pick").hidden = false; tell([]); }
+$("menu").onclick = () => { resetMenu(); $("menuBox").showModal(); };
+$("close").onclick = () => $("menuBox").close();
+$("pick").onclick = () => $("files").click();
+$("files").onchange = async () => {
+  const chosen = [...$("files").files];
+  if (!chosen.length) return;
+  picked = null; $("restore").hidden = true; tell(["Läser filerna …"]);
+  const read = [];
+  for (const file of chosen) {
+    try { read.push(await readExport(file)); }
+    catch (e) { console.error(e); resetMenu(); return tell([`Kunde inte läsa ${file.name}. Välj filer som är exporterade från Tidrapport.`, "Inget har ändrats."], true); }
+  }
+  $("files").value = "";
+  try {
+    load();
+    const { notes, added } = restore(structuredClone(data), read);   // provkörning på en kopia
+    tell(notes);
+    if (added) { picked = read; $("restore").hidden = false; $("pick").hidden = true; }
+  } catch (e) { console.error(e); tell([e.text || "Något gick fel.", "Inget har ändrats."], true); }
+};
+$("restore").onclick = () => {
+  if (!picked) return;
+  let added;
+  try { update(d => { added = restore(d, picked).added; }); }
+  catch (e) { console.error(e); return tell(["Kunde inte spara i telefonen. Inget har ändrats."], true); }
+  draw(); resetMenu();
+  tell([`Klart. ${added} ${added === 1 ? "post är tillbaka" : "poster är tillbaka"}.`, "Alla projekt som hämtats står som pågående. Avsluta dem som är klara under Hantera projekt."]);
+};
+
 // ---------- Listan ----------
 function draw() {
   drawProjects(); drawExport();
   const list = $("list"); list.replaceChildren();
-  if (!data.entries.length) { list.textContent = "Här visas det du sparar."; return; }
+  if (!data.entries.length) { list.textContent = "Här visas det du sparar. Har du bytt telefon? Tryck på Meny och återställ först."; return; }
   // Nyast datum först. Samma dag: senast inlagd först.
   const sorted = data.entries.map((e, i) => [e, i]).sort((a, b) => b[0].date.localeCompare(a[0].date) || b[1] - a[1]).map(x => x[0]);
   let shown = SHOWN;
@@ -236,13 +409,13 @@ document.addEventListener("visibilitychange", () => {
 const inSafari = navigator.standalone === false && /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1;
 if (inSafari) $("install").hidden = false;
 else {
-  $("app").hidden = false;
+  $("app").hidden = false; $("menu").hidden = false;
   try {
     load(); draw(); clearFormFirst();
     navigator.storage?.persist?.().catch(() => {});
   } catch (e) {
     // Rör inte det som finns sparat om det inte går att läsa.
-    console.error(e); data = null;
+    console.error(e); data = null; $("menu").hidden = true;
     $("app").replaceChildren("Det gick inte att läsa tiderna i telefonen. Inget har tagits bort.");
   }
 }

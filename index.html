@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Tidrapport</title>
-<meta name="claude:search" content="A Swedish time reporting form for a phone. A person picks a project, enters hours, kilometres and a comment, saves, fixes earlier entries in a list below, and exports a month as an Excel file. Yellow header, large text, one screen. Also known as a timesheet or tidrapport.">
+<meta name="claude:search" content="A Swedish time reporting form for a phone. A person sets up projects with their numbers, references and status, picks a project, enters hours, kilometres and a comment, saves, fixes earlier entries in a list below, and exports a month as an Excel file. A menu restores entries from exported files. Yellow header, large text, one screen. Also known as a timesheet or tidrapport.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'none'">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -47,10 +47,21 @@ dialog::backdrop{background:#000a}
 dialog p{margin:0 0 18px;font-size:20px;font-weight:600}
 dialog div{display:grid;gap:10px}
 dialog h2{margin-top:0}
-dialog #nameMsg{margin:10px 0 0;font-size:17px;color:var(--bad)}
-#names li{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
-#names button{min-height:44px;flex:none}
-#done{width:100%;margin-top:18px}
+#bar{display:flex;justify-content:space-between;align-items:center;gap:12px}
+#menu{min-height:44px;color:#191813;border-color:#191813;flex:none}
+#menuBox p{font-size:17px;font-weight:400}
+#found p{margin:0;font-weight:600}
+#found:not(:empty){margin-bottom:18px}
+#found.bad{color:var(--bad)}
+#edit,#menuBox{max-height:calc(100dvh - 24px);overflow-y:auto}
+dialog #nameMsg{margin:0;font-size:17px;color:var(--bad)}
+#nameMsg:empty{display:none}
+#details{gap:16px}
+#names{margin-bottom:18px}
+#names button{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:10px 0;overflow-wrap:anywhere}
+#names span{display:block;color:var(--soft);font-size:16px;font-weight:400}
+#new,#done{width:100%}
+#done{margin-top:10px}
 #export label,#send{margin-top:12px;width:100%}
 #export p{margin:0}
 .more{width:100%;margin-top:16px}
@@ -58,7 +69,7 @@ dialog #nameMsg{margin:10px 0 0;font-size:17px;color:var(--bad)}
 </style>
 </head>
 <body>
-<header><div><h1 id="title">Tidrapport</h1><p id="remind" hidden></p></div></header>
+<header><div><div id="bar"><h1 id="title">Tidrapport</h1><button id="menu" type="button" hidden>Meny</button></div><p id="remind" hidden></p></div></header>
 <main id="install" hidden>
 <h2>Lägg appen på hemskärmen</h2>
 <p>Tiderna sparas i appen på hemskärmen, inte i Safari.</p>
@@ -72,7 +83,7 @@ dialog #nameMsg{margin:10px 0 0;font-size:17px;color:var(--bad)}
 <main id="app" hidden>
 <form id="form" autocomplete="off" novalidate>
   <label class="wide">Projekt<select id="project"></select></label>
-  <button id="projects" class="wide" type="button">Lägg till eller ta bort projekt</button>
+  <button id="projects" class="wide" type="button">Hantera projekt</button>
   <label>Timmar<input id="hours" inputmode="decimal" placeholder="7,5"></label>
   <label>Körda km<input id="km" inputmode="decimal" placeholder="Valfritt"></label>
   <label class="wide">Datum<input id="date" type="date"></label>
@@ -92,8 +103,35 @@ dialog #nameMsg{margin:10px 0 0;font-size:17px;color:var(--bad)}
 <div id="list"></div>
 </main>
 <dialog id="ask"><p id="askText"></p><div><button id="yes" class="main">Ta bort</button><button id="no">Behåll</button></div></dialog>
-<dialog id="edit"><h2>Projekt</h2><form id="add" autocomplete="off"><label class="wide">Nytt projekt<input id="name"></label><button class="main wide">Lägg till</button></form><p id="nameMsg" role="status"></p><ul id="names"></ul><button id="done" type="button">Klar</button></dialog>
-<script src="excel.js"></script>
-<script src="app.js"></script>
+<dialog id="edit">
+<h2 id="editTitle">Projekt</h2>
+<section id="nameList">
+  <ul id="names"></ul>
+  <button id="new" class="main" type="button">Nytt projekt</button>
+  <button id="done" type="button">Klar</button>
+</section>
+<form id="add" autocomplete="off" novalidate hidden>
+  <label class="wide">Namn<input id="name"></label>
+  <div id="details" class="wide"></div>
+  <label class="wide">Status<select id="status"></select></label>
+  <p id="nameMsg" class="wide" role="status"></p>
+  <button class="main wide">Spara projekt</button>
+  <button id="back" type="button" class="wide">Tillbaka</button>
+  <button id="drop" type="button" class="wide">Ta bort</button>
+</form>
+</dialog>
+<dialog id="menuBox">
+<h2>Återställ från Excel</h2>
+<p>För ny telefon eller tom app. Välj de Excel-filer du har exporterat, gärna flera på en gång. Av filer för samma månad används den nyaste.</p>
+<div id="found" role="status"></div>
+<div>
+  <input id="files" type="file" multiple accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
+  <button id="pick" class="main" type="button">Välj filer</button>
+  <button id="restore" class="main" type="button" hidden>Återställ</button>
+  <button id="close" type="button">Stäng</button>
+</div>
+</dialog>
+<script src="excel.js?v=4"></script>
+<script src="app.js?v=4"></script>
 </body>
 </html>

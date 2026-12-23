@@ -9,6 +9,28 @@ A phone page for logging project, hours, kilometres and a comment, with an Excel
 - Export as often as needed. Each file holds the whole month so far, so the newest file replaces the older one. Never add two files for the same month together.
 - The app shows which months have changes that are not exported, and reminds at the top after seven days.
 
+## Projects
+
+- **Hantera projekt** holds the name, customer, project number, the customer's project number, order number and reference, and a status. Only the name is required.
+- A project with the status Avslutat is hidden when entering time. Its old entries stay.
+- Changing a name or a detail also applies to old entries, so the app asks for those months to be exported again.
+- A project can only be deleted if it has no entries.
+
+## The Excel file
+
+One sheet, `Tid`, with these columns in this order: Datum, Projekt, Timmar, Km, Kommentar, Kund, Projektnummer, Kundens projektnummer, Kundens ordernummer, Kundens referens. Files exported before the project details were added only have the first five.
+
+## New phone or empty app
+
+1. Open the app from its icon and tap **Meny**. Do this before entering new time.
+2. Tap **Välj filer** and pick the exported files, several at once if needed.
+3. Check the summary and tap **Återställ**.
+
+- If two files are for the same month, the newest export is used. The app writes the export time inside each file, so renaming or copying it doesn't matter. If it can't tell which is newest, it asks for only one.
+- Entries already on the phone are never changed. Months that may already be there are left alone.
+- Not in the files, so not restored: entries made after the last export, projects without entries, and project status. Restored projects are set to Pågående.
+- Rows without a valid date, project or hours are skipped, and the app says how many.
+
 ## Put it online
 
 Upload the files to a public GitHub repository, then choose Settings, Pages, Deploy from a branch, `main` and `/ (root)`. The address is `https://USERNAME.github.io/tidrapport/`.
@@ -23,7 +45,7 @@ Several people can use the same address. Each phone has its own projects and ent
 
 ## Important
 
-- **The exported files are the only backup.** If the phone is lost, or the icon or the website data is deleted, everything not exported is gone. Entries cannot be loaded back from an Excel file. Export at least once a week.
+- **The exported files are the only backup.** If the phone is lost, or the icon or the website data is deleted, everything not exported is gone. Export at least once a week.
 - **Corrections** are best made in the app and exported again. Changes made in an exported file are lost when a newer file replaces it.
 - **Keep the web address.** The entries belong to it, so a new address starts empty.
 
