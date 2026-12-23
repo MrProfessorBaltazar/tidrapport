@@ -1,7 +1,7 @@
 // Tidrapport: sparar tider i telefonen och gör en Excel-fil per månad.
 // Allt ligger i localStorage under en enda nyckel:
 //   entries   [{ id, date, project, hours, km, comment }]
-//   projects  [{ name, customer, number, customerNumber, order, reference, status }]
+//   projects  [{ name, customer, number, customerNumber, order, reference, diary, rate, status }]
 //   phone     slumpat namn på den här telefonen, skrivs i exporterna
 //   restored  { "2026-12": true }  månader som hämtats från en Excel-fil
 //   exported  { "2026-12": tid }  när månaden senast exporterades från den här telefonen
@@ -21,7 +21,9 @@ const DETAILS = [
   ["number", "Projektnummer"],
   ["customerNumber", "Kundens projektnummer"],
   ["order", "Kundens ordernummer"],
-  ["reference", "Kundens referens"]
+  ["reference", "Kundens referens"],
+  ["diary", "Kräver dagbok", "check"],            // kryssruta: "Ja" eller tomt
+  ["rate", "Debitering per timme", "number"]      // kronor, sparas som text med punkt: "650.5"
 ];
 const ONGOING = "Pågående", ENDED = "Avslutat";
 const STATUSES = [ONGOING, ENDED];
@@ -62,6 +64,7 @@ function update(change) {
   catch (e) { load(); throw e; }
 }
 const byName = name => data.projects.find(p => p.name === name);
+const needsDiary = name => !!byName(name)?.diary;
 const ongoing = () => data.projects.filter(p => p.status !== ENDED).map(p => p.name);
 function touch(d, date) { d.changed[monthOf(date)] ??= Date.now(); }
 
@@ -107,7 +110,9 @@ function warnLongDay() {
 function setProject(name) {
   if (name && ![...$("project").options].some(o => o.value === name)) $("project").add(new Option(name, name));
   $("project").value = name || "";
+  hintDiary();
 }
+function hintDiary() { $("comment").placeholder = needsDiary($("project").value) ? "Krävs, kunden vill ha dagbok" : ""; }
 function fill(e) {
   setProject(e.project);
   $("hours").value = show(e.hours); $("km").value = show(e.km);
@@ -149,6 +154,7 @@ $("form").onsubmit = ev => {
   if (Number.isNaN(km)) return stop("km", "Skriv km som en siffra.");
   if (!hours && !km) return stop("hours", "Fyll i timmar.");
   if (!$("date").value) return stop("date", "Välj ett datum.");
+  if (needsDiary($("project").value) && !$("comment").value.trim()) return stop("comment", "Kunden kräver dagbok. Skriv en kommentar.");
   const entry = {
     id: editing || newId(),
     date: $("date").value, project: $("project").value, hours, km, comment: $("comment").value.trim()
@@ -192,7 +198,7 @@ $("yes").onclick = () => {
     clearForm(); draw(); finish("Borttagen.");
   } catch (e) { console.error(e); say("Kunde inte ta bort posten.", true); }
 };
-$("form").addEventListener("input", e => { if (e.target.id === "date") dateTouched = true; warnLongDay(); keepDraft(); });
+$("form").addEventListener("input", e => { if (e.target.id === "date") dateTouched = true; hintDiary(); warnLongDay(); keepDraft(); });
 
 // ---------- Projekt ----------
 function drawProjects() {
@@ -205,7 +211,7 @@ function drawProjects() {
     const li = document.createElement("li"), b = document.createElement("button");
     const name = document.createElement("b"), info = document.createElement("span");
     name.textContent = p.name;
-    info.textContent = [p.customer, p.number, p.status].filter(Boolean).join(", ");
+    info.textContent = [p.customer, p.number, p.status, p.diary && "dagbok"].filter(Boolean).join(", ");
     b.type = "button"; b.append(name, info);
     b.onclick = () => showProject(p);
     li.append(b);
@@ -220,7 +226,10 @@ function showProject(p) {
   openProject = p ? p.name : null;
   $("nameList").hidden = true; $("add").hidden = false;
   $("name").value = p ? p.name : "";
-  for (const [key] of DETAILS) $("p-" + key).value = p?.[key] || "";
+  for (const [key, , type] of DETAILS) {
+    if (type === "check") $("p-" + key).checked = !!p?.[key];
+    else $("p-" + key).value = type === "number" ? show(p?.[key] || "") : p?.[key] || "";
+  }
   $("status").value = p ? p.status : ONGOING;
   $("nameMsg").textContent = "";
   $("drop").hidden = !p || data.entries.some(e => e.project === p.name);   // projekt med tider avslutas i stället
@@ -231,9 +240,12 @@ function changeProjects(change) {
   catch (e) { console.error(e); $("nameMsg").textContent = "Kunde inte spara i telefonen."; return false; }
 }
 const tidy = s => s.trim().replace(/\s+/g, " ");
-$("details").replaceChildren(...DETAILS.map(([key, label]) => {
+$("details").replaceChildren(...DETAILS.map(([key, label, type]) => {
   const l = document.createElement("label"), i = document.createElement("input");
-  i.id = "p-" + key; l.append(label, i);
+  i.id = "p-" + key;
+  if (type === "number") i.inputMode = "decimal";
+  if (type === "check") { i.type = "checkbox"; l.className = "check"; l.append(i, label); }
+  else l.append(label, i);
   return l;
 }));
 $("status").replaceChildren(...STATUSES.map(s => new Option(s, s)));
@@ -243,7 +255,11 @@ $("back").onclick = () => { data.projects.length ? showNames() : go("entry"); sc
 $("add").onsubmit = ev => {
   ev.preventDefault();
   const p = { name: tidy($("name").value), status: $("status").value };
-  for (const [key] of DETAILS) p[key] = tidy($("p-" + key).value);
+  for (const [key, label, type] of DETAILS) {
+    const field = $("p-" + key);
+    p[key] = type === "check" ? (field.checked ? "Ja" : "") : type === "number" ? String(toNumber(field.value)) : tidy(field.value);
+    if (p[key] === "NaN") { $("nameMsg").textContent = label + " ska vara en siffra, till exempel 650."; field.focus(); return; }
+  }
   if (!p.name) { $("nameMsg").textContent = "Skriv ett namn."; $("name").focus(); return; }
   if (data.projects.some(x => x.name !== openProject && x.name.toLowerCase() === p.name.toLowerCase())) {
     $("nameMsg").textContent = "Projektet finns redan."; return;
@@ -292,14 +308,12 @@ function drawExport() {
   $("remind").textContent = "Kom ihåg att exportera " + old.map(monthName).join(", ") + ".";
 }
 function makeFile(month) {
-  const rows = data.entries.filter(e => monthOf(e.date) === month)
+  const entries = data.entries.filter(e => monthOf(e.date) === month)
     .sort((a, b) => a.date.localeCompare(b.date))
-    .map(e => [e.date, e.project, e.hours, e.km, e.comment, ...DETAILS.map(([key]) => byName(e.project)?.[key] || "")]);
-  // Faktureringsfilen läser kolumnerna efter namn. Byt inte namn på dem, och lägg nya sist.
-  const columns = [["Datum", 13], ["Projekt", 28], ["Timmar", 10], ["Km", 10], ["Kommentar", 60], ...DETAILS.map(([, label]) => [label, 24])];
+    .map(e => ({ ...e, details: Object.fromEntries(DETAILS.map(([key]) => [key, byName(e.project)?.[key] || ""])) }));
   const name = `Tidrapport ${month}.xlsx`;           // samma namn varje gång, så att den nya ersätter den gamla
   const info = { title: "Tidrapport " + month, keywords: data.phone || "" };
-  return new File([Excel.make(columns, rows, info)], name, { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+  return new File([Excel.make(Sheets.all(entries, month, DETAILS), info)], name, { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
 }
 // En fil per månad, alla på en gång. Ger en text att visa, eller "" om användaren avbröt.
 async function exportMonths(months) {
@@ -327,7 +341,9 @@ async function exportMonths(months) {
     console.error(e); return "Exporten gick inte. Försök igen.";
   }
   drawExport(); drawMonths();
-  return months.length === 1 ? "Exporterat." : `${months.length} månader exporterade.`;
+  const silent = data.entries.filter(e => months.includes(monthOf(e.date)) && needsDiary(e.project) && !e.comment).length;
+  return (months.length === 1 ? "Exporterat." : `${months.length} månader exporterade.`)
+    + (silent ? ` ${silent} ${silent === 1 ? "tid" : "tider"} saknar kommentar till dagboken.` : "");
 }
 $("send").onclick = async () => {
   const text = await exportMonths([$("month").value]);
@@ -385,7 +401,10 @@ async function readExport(file) {
     const d = get("Datum");
     const date = typeof d === "number" ? new Date(Math.round((d - 25569) * 864e5)).toISOString().slice(0, 10) : d.trim();
     const e = { date, project: tidy(text("Projekt")), hours: amount("Timmar"), km: amount("Km"), comment: text("Kommentar"), details: {} };
-    for (const [key, label] of DETAILS) e.details[key] = tidy(text(label));
+    for (const [key, label, type] of DETAILS) {
+      const value = type === "number" ? amount(label) : tidy(text(label));
+      e.details[key] = Number.isNaN(value) ? "" : String(value);
+    }
     if (monthOf(date) !== month || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !e.project || Number.isNaN(e.hours) || Number.isNaN(e.km) || (!e.hours && !e.km)) skipped++;
     else entries.push(e);
   }
@@ -540,11 +559,13 @@ function drawOverview() {
 // Grön: 8 timmar. Gul: mer. Röd: en vardag som har varit och har mindre.
 // Helger med mindre än 8 timmar, dagens datum och kommande dagar får ingen röd färg.
 function drawCalendar(month, entries) {
-  const cells = ["må", "ti", "on", "to", "fr", "lö", "sö"].map(d => make("span", d));
+  const cells = ["v.", "må", "ti", "on", "to", "fr", "lö", "sö"].map(d => make("span", d));
   const d = new Date(month + "-01T12:00:00");
+  cells.push(make("span", Sheets.week(month + "-01"), "week"));
   for (let i = (d.getDay() + 6) % 7; i > 0; i--) cells.push(make("span", ""));   // veckan börjar på måndag
   for (; d.getMonth() + 1 === Number(month.slice(5)); d.setDate(d.getDate() + 1)) {
     const iso = `${month}-${pad(d.getDate())}`, list = entries.filter(e => e.date === iso), hours = sum(list, "hours");
+    if (d.getDay() === 1 && d.getDate() > 1) cells.push(make("span", Sheets.week(iso), "week"));
     const weekday = d.getDay() % 6 !== 0;
     const color = hours === DAY ? "green" : hours > DAY ? "yellow" : weekday && iso < today() ? "red" : "";
     const b = make("button", "", color);

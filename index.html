@@ -45,8 +45,9 @@ button:disabled{opacity:.55}
 #saveRow{display:flex;gap:10px}
 #save{flex:4}
 #clear{flex:1;padding:4px 2px;font-size:17px}
-#calendar{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px;margin-top:16px}
+#calendar{display:grid;grid-template-columns:26px repeat(7,minmax(0,1fr));gap:5px 4px;margin-top:16px}
 #calendar span{text-align:center;color:var(--soft);font-size:15px}
+#calendar .week{align-self:stretch;display:grid;place-items:center;margin-right:3px;border-right:1px solid var(--line);font-size:14px}
 #calendar button{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:50px;padding:2px 0;line-height:1.2;font-weight:400}
 #calendar small{font-size:14px;min-height:1.2em}
 #calendar .green{background:#1b7a3d;border-color:#1b7a3d;color:#fff}
@@ -81,6 +82,8 @@ dialog div{display:grid;gap:10px}
 #nameMsg{margin:0;font-weight:600;color:var(--bad)}
 #nameMsg:empty{display:none}
 #details{display:grid;gap:16px}
+.check{display:flex;align-items:center;gap:14px;min-height:54px}
+.check input{flex:none;width:28px;height:28px;min-height:0;margin:0;padding:0;appearance:auto;-webkit-appearance:auto;accent-color:light-dark(#191813,#ffd21f)}
 #names{margin-bottom:18px}
 #names button{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:12px 0;overflow-wrap:anywhere}
 #names span{display:block;color:var(--soft);font-size:16px;font-weight:400}
@@ -189,7 +192,8 @@ dialog div{display:grid;gap:10px}
 </nav>
 <button id="close" type="button">Stäng</button>
 </dialog>
-<script src="excel.js?v=7"></script>
-<script src="app.js?v=7"></script>
+<script src="excel.js?v=8"></script>
+<script src="sheets.js?v=8"></script>
+<script src="app.js?v=8"></script>
 </body>
 </html>

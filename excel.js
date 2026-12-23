@@ -48,29 +48,96 @@ const Excel = (() => {
     return [...parts, ...index, new Uint8Array(end.buffer)];
   }
 
-  // columns: [[rubrik, bredd], ...]   rows: [[värde, ...], ...]
-  // Första kolumnen är datum ("2026-12-23"). Tal blir tal i Excel, allt annat blir text.
+  // ---------- Skriva ----------
+  const letter = i => (i >= 26 ? String.fromCharCode(64 + Math.floor(i / 26)) : "") + String.fromCharCode(65 + i % 26);   // 0 är A
+  const day = iso => Date.parse(iso + "T00:00:00Z") / 864e5 + 25569;    // Excels datumnummer
+
+  // Ett blad som fylls cell för cell. Kolumner räknas från 0 (A), rader från 1 som i Excel.
+  // Stil: { b: fet, size, color, fill, format, h: justering i sidled, v: i höjdled, wrap, top, bottom: tunn linje }
+  function sheet(name, widths) {
+    const rows = new Map();
+    const s = {
+      name, widths, rows, merges: [], heights: {}, freeze: 0, print: null, repeat: null,
+      // value: text, tal, "" för en tom cell med stil, eller { f: formel, v: uträknat värde }
+      set(col, row, value, style = {}) {
+        if (!rows.has(row)) rows.set(row, new Map());
+        rows.get(row).set(col, [value, style]);
+        return s;
+      }
+    };
+    return s;
+  }
+
+  // Samlar stilarna från alla blad i en gemensam lista, som Excel vill ha dem.
+  function styleBook() {
+    const list = first => { const items = [first]; return { items, add: x => { let i = items.indexOf(x); if (i < 0) i = items.push(x) - 1; return i; } }; };
+    const fonts = list('<font><sz val="11"/><name val="Calibri"/></font>');
+    const fills = list('<fill><patternFill patternType="none"/></fill>'); fills.add('<fill><patternFill patternType="gray125"/></fill>');
+    const borders = list("<border><left/><right/><top/><bottom/><diagonal/></border>");
+    const formats = list("General");
+    const xfs = list('<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>');
+    const line = (side, on) => on ? `<${side} style="thin"><color auto="1"/></${side}>` : `<${side}/>`;
+    return {
+      add(s) {
+        const font = fonts.add(`<font>${s.b ? "<b/>" : ""}<sz val="${s.size || 11}"/>${s.color ? `<color rgb="FF${s.color}"/>` : ""}<name val="Calibri"/></font>`);
+        const fill = s.fill ? fills.add(`<fill><patternFill patternType="solid"><fgColor rgb="FF${s.fill}"/><bgColor indexed="64"/></patternFill></fill>`) : 0;
+        const border = borders.add(`<border><left/><right/>${line("top", s.top)}${line("bottom", s.bottom)}<diagonal/></border>`);
+        const format = s.format ? 163 + formats.add(s.format) : 0;
+        const align = s.h || s.v || s.wrap ? `<alignment${s.h ? ` horizontal="${s.h}"` : ""}${s.v ? ` vertical="${s.v}"` : ""}${s.wrap ? ' wrapText="1"' : ""}/>` : "";
+        return xfs.add(`<xf numFmtId="${format}" fontId="${font}" fillId="${fill}" borderId="${border}" xfId="0"${format ? ' applyNumberFormat="1"' : ""}${font ? ' applyFont="1"' : ""}${fill ? ' applyFill="1"' : ""}${border ? ' applyBorder="1"' : ""}${align ? ` applyAlignment="1">${align}</xf>` : "/>"}`);
+      },
+      xml() {
+        const own = formats.items.slice(1).map((f, i) => `<numFmt numFmtId="${164 + i}" formatCode="${xml(f)}"/>`);
+        const group = (tag, l) => `<${tag} count="${l.items.length}">${l.items.join("")}</${tag}>`;
+        return `${HEAD}<styleSheet xmlns="${MAIN}">${own.length ? `<numFmts count="${own.length}">${own.join("")}</numFmts>` : ""}${group("fonts", fonts)}${group("fills", fills)}${group("borders", borders)}<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>${group("cellXfs", xfs)}<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
+      }
+    };
+  }
+
+  function cell(ref, value, s) {
+    const open = `<c r="${ref}"${s ? ` s="${s}"` : ""}`;
+    if (value === "") return s ? open + "/>" : "";
+    if (typeof value === "number") return `${open}><v>${value}</v></c>`;
+    // Uträknat värde skrivs med, så att siffrorna syns även i förhandsvisningen på telefonen.
+    if (typeof value === "object") return `${open}${typeof value.v === "string" ? ' t="str"' : ""}><f>${xml(value.f)}</f><v>${xml(value.v)}</v></c>`;
+    return `${open} t="inlineStr"><is><t xml:space="preserve">${xml(value)}</t></is></c>`;
+  }
+  function sheetXml(s, first, styles) {
+    const sorted = map => [...map].sort((a, b) => a[0] - b[0]);
+    const cols = s.widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join("");
+    const rows = sorted(s.rows).map(([n, cells]) => `<row r="${n}"${s.heights[n] ? ` ht="${s.heights[n]}"` : ""}>${sorted(cells).map(([c, [value, style]]) => cell(letter(c) + n, value, styles.add(style))).join("")}</row>`).join("");
+    const pane = s.freeze ? `<pane ySplit="${s.freeze}" topLeftCell="A${s.freeze + 1}" activePane="bottomLeft" state="frozen"/>` : "";
+    return `${HEAD}<worksheet xmlns="${MAIN}"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView${first ? ' tabSelected="1"' : ""} workbookViewId="0">${pane}</sheetView></sheetViews><cols>${cols}</cols><sheetData>${rows}</sheetData>${s.merges.length ? `<mergeCells count="${s.merges.length}">${s.merges.map(m => `<mergeCell ref="${m}"/>`).join("")}</mergeCells>` : ""}<pageMargins left="0.5" right="0.5" top="0.6" bottom="0.6" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="portrait" fitToHeight="0"/></worksheet>`;
+  }
+
+  // Bladnamn i Excel: högst 31 tecken, vissa tecken är förbjudna och två blad får inte heta lika.
+  function sheetName(name, ending, taken) {
+    const clean = name.replace(/[\u0000-\u001f:\\\/?*\[\]]/g, " ").replace(/\s+/g, " ").replace(/^['\s]+|['\s]+$/g, "") || "Kund";
+    for (let n = 1; ; n++) {
+      const tail = (n > 1 ? " " + n : "") + ending;
+      const full = clean.slice(0, 31 - tail.length).trim() + tail;
+      if (!taken.some(t => t.toLowerCase() === full.toLowerCase())) return full;
+    }
+  }
+
   // info: { title, keywords } sparas som filens egenskaper, tillsammans med när den skapades.
   // Excel behåller dem när filen sparas om, så Återställ kan se vilken export som är nyast.
-  function make(columns, rows, info) {
-    const letter = i => String.fromCharCode(65 + i);
-    const text = (ref, v, style) => v === "" ? "" : `<c r="${ref}" t="inlineStr"${style ? ` s="${style}"` : ""}><is><t xml:space="preserve">${xml(v)}</t></is></c>`;
-    const number = (ref, v, style) => `<c r="${ref}"${style ? ` s="${style}"` : ""}><v>${v}</v></c>`;
-    const day = iso => Date.parse(iso + "T00:00:00Z") / 864e5 + 25569;    // Excels datumnummer
-    const lines = rows.map((row, r) => `<row r="${r + 2}">` + row.map((v, i) => {
-      const ref = letter(i) + (r + 2);
-      return i === 0 ? number(ref, day(v), 2) : typeof v === "number" ? number(ref, v) : text(ref, v);
-    }).join("") + "</row>");
-    const head = columns.map(([name], i) => text(letter(i) + 1, name, 1)).join("");
-    const cols = columns.map(([, width], i) => `<col min="${i + 1}" max="${i + 1}" width="${width}" customWidth="1"/>`).join("");
+  function make(sheets, info) {
+    const styles = styleBook();
+    const pages = sheets.map((s, i) => [`xl/worksheets/sheet${i + 1}.xml`, sheetXml(s, i === 0, styles)]);
+    const quoted = s => "'" + s.name.replace(/'/g, "''") + "'!";
+    const names = sheets.flatMap((s, i) => [
+      s.print && `<definedName name="_xlnm.Print_Area" localSheetId="${i}">${xml(quoted(s) + s.print)}</definedName>`,
+      s.repeat && `<definedName name="_xlnm.Print_Titles" localSheetId="${i}">${xml(quoted(s) + s.repeat)}</definedName>`
+    ]).filter(Boolean).join("");
     const parts = zip([
-      ["[Content_Types].xml", `${HEAD}<Types xmlns="${PACK}/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="${TYPE}.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="${TYPE}.worksheet+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/><Override PartName="/xl/styles.xml" ContentType="${TYPE}.styles+xml"/></Types>`],
+      ["[Content_Types].xml", `${HEAD}<Types xmlns="${PACK}/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="${TYPE}.sheet.main+xml"/>${pages.map(([path]) => `<Override PartName="/${path}" ContentType="${TYPE}.worksheet+xml"/>`).join("")}<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/><Override PartName="/xl/styles.xml" ContentType="${TYPE}.styles+xml"/></Types>`],
       ["_rels/.rels", `${HEAD}<Relationships xmlns="${PACK}/relationships"><Relationship Id="rId1" Type="${REL}/officeDocument" Target="xl/workbook.xml"/><Relationship Id="rId2" Type="${PACK}/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>`],
       ["docProps/core.xml", `${HEAD}<cp:coreProperties xmlns:cp="${PACK}/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>${xml(info.title)}</dc:title><dc:creator>${CREATOR}</dc:creator><cp:keywords>${xml(info.keywords)}</cp:keywords><dcterms:created xsi:type="dcterms:W3CDTF">${new Date().toISOString().slice(0, 19)}Z</dcterms:created></cp:coreProperties>`],
-      ["xl/workbook.xml", `${HEAD}<workbook xmlns="${MAIN}" xmlns:r="${REL}"><sheets><sheet name="Tid" sheetId="1" r:id="rId1"/></sheets></workbook>`],
-      ["xl/_rels/workbook.xml.rels", `${HEAD}<Relationships xmlns="${PACK}/relationships"><Relationship Id="rId1" Type="${REL}/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="${REL}/styles" Target="styles.xml"/></Relationships>`],
-      ["xl/styles.xml", `${HEAD}<styleSheet xmlns="${MAIN}"><numFmts count="1"><numFmt numFmtId="164" formatCode="yyyy\\-mm\\-dd"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`],
-      ["xl/worksheets/sheet1.xml", `${HEAD}<worksheet xmlns="${MAIN}"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${cols}</cols><sheetData><row r="1">${head}</row>${lines.join("")}</sheetData></worksheet>`]
+      ["xl/workbook.xml", `${HEAD}<workbook xmlns="${MAIN}" xmlns:r="${REL}"><sheets>${sheets.map((s, i) => `<sheet name="${xml(s.name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join("")}</sheets>${names ? `<definedNames>${names}</definedNames>` : ""}<calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>`],
+      ["xl/_rels/workbook.xml.rels", `${HEAD}<Relationships xmlns="${PACK}/relationships">${sheets.map((s, i) => `<Relationship Id="rId${i + 1}" Type="${REL}/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join("")}<Relationship Id="rId${sheets.length + 1}" Type="${REL}/styles" Target="styles.xml"/></Relationships>`],
+      ["xl/styles.xml", styles.xml()],
+      ...pages
     ]);
     return new Blob(parts, { type: TYPE + ".sheet" });
   }
@@ -128,5 +195,5 @@ const Excel = (() => {
     const ours = prop("creator") === CREATOR;
     return { rows, title: ours ? prop("title") : "", keywords: ours ? prop("keywords") : "", created: ours ? Date.parse(prop("created")) || 0 : 0 };
   }
-  return { make, read };
+  return { make, read, sheet, sheetName, letter, day };
 })();

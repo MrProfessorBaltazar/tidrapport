@@ -14,7 +14,7 @@ A phone page for logging project, hours, kilometres and a comment, with an Excel
 **Meny** slides out with four pages:
 
 - **Ny tid**: enter time, export one month, and see and change the latest entries.
-- **Månadsöversikt**: a calendar, hours and km per project, and every entry day by day. In the calendar, green is 8 hours, yellow is more and red is a past weekday with less. Tap a day to see only that day or add time to it. Tap an entry to correct it.
+- **Månadsöversikt**: a calendar, hours and km per project, and every entry day by day. Week numbers are on the left. In the calendar, green is 8 hours, yellow is more and red is a past weekday with less. Tap a day to see only that day or add time to it. Tap an entry to correct it.
 - **Projekt**: all projects. Tap one to see and change its details.
 - **Excel-filer**: export one or several months at once, restore from files, and see which files have been restored.
 
@@ -26,14 +26,21 @@ Exporting several months gives one file per month, shared together. The app show
 
 ## Projects
 
-- Each project holds the name, customer, project number, the customer's project number, order number and reference, and a status. Only the name is required.
+- Each project holds the name, customer, project number, the customer's project number, order number and reference, whether the customer requires a diary (**Kräver dagbok**), the hourly rate (**Debitering per timme**) and a status. Only the name is required.
+- With Kräver dagbok ticked, an entry can't be saved without a comment. Older entries without one are kept, and the export says how many there are.
+- The hourly rate has no history. A month exported again gets the current rate, so add a new project if the price changes and old months must keep theirs.
 - A project with the status Avslutat is hidden when entering time. Its old entries stay.
 - Changing a name or a detail also applies to old entries, so the app asks for those months to be exported again.
 - A project can only be deleted if it has no entries.
 
 ## The Excel file
 
-One sheet, `Tid`, with these columns in this order: Datum, Projekt, Timmar, Km, Kommentar, Kund, Projektnummer, Kundens projektnummer, Kundens ordernummer, Kundens referens. Files exported before the project details were added only have the first five.
+1. `Tid`: the raw data. Columns: Datum, Projekt, Timmar, Km, Kommentar, Kund, Projektnummer, Kundens projektnummer, Kundens ordernummer, Kundens referens, Kräver dagbok, Debitering per timme. Older files have fewer columns.
+2. `Fakturaunderlag`: the invoice basis, with one row per project that has hours or km that month. Debitering comes from the project. The km price is filled in as 7.5 on each row and can be changed there. Tidigare Faktura is left empty.
+3. One diary per project marked Kräver dagbok, named after the project with `Dagbok` at the end. Excel allows 31 characters in a sheet name, so long names are cut.
+
+- What is typed in the file, such as another km price, is lost when a new export replaces it. Do it last, or save the invoice file under another name.
+- The file holds all customers and prices. To send a customer their diary, save only that sheet as a PDF.
 
 ## New phone or empty app
 
@@ -68,5 +75,6 @@ Several people can use the same address. Each phone has its own projects and ent
 
 - `index.html`: the page and its styling
 - `app.js`: saving, projects, list and export
-- `excel.js`: builds the Excel file
+- `sheets.js`: what is on each sheet in the Excel file
+- `excel.js`: writes and reads Excel files
 - `icon.png`: the home screen icon
