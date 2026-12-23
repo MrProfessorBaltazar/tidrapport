@@ -34,8 +34,8 @@ const USER = [
   ["first", "Förnamn", "given-name"],
   ["last", "Efternamn", "family-name"],
   ["company", "Företag", "organization"],
-  ["mail", "Mail", "email"],
-  ["mail2", "Alternativ mail", "email"],
+  ["mail", "Email", "email"],
+  ["mail2", "Ekonomiavdelning", "email"],
   ["phone", "Telefonnummer", "tel"],
   ["address", "Adress", "street-address"]
 ];

@@ -109,16 +109,22 @@ const Sheets = (() => {
   const I = c => c + 1;              // kolumnen till höger, för enheten
 
   // ---------- Dagbok ----------
+  // Rubrik till vänster och uppgift i tredje kolumnen. Tomma uppgifter hoppas över. Ger nästa rad.
+  function labels(s, row, list) {
+    for (const [label, text] of list) if (text) s.set(0, row, label + ":", { color: "666666" }).set(2, row++, text);
+    return row;
+  }
   // Den som skickar dagboken: uppgifterna till vänster och loggan till höger. Ger nästa lediga rad.
   function letterhead(s, user) {
-    const lines = [user.company, [user.first, user.last].filter(Boolean).join(" "), user.address, user.phone, user.mail, user.mail2].filter(Boolean);
-    lines.forEach((text, i) => s.set(0, i + 1, text, { b: i === 0 }));
+    let row = 1;
+    if (user.company) s.set(0, row++, user.company, { b: true });
+    row = labels(s, row, [["Medarbetare", [user.first, user.last].filter(Boolean).join(" ")], ["Adress", user.address], ["Telefonnummer", user.phone], ["Email", user.mail], ["Ekonomiavdelning", user.mail2]]);
     if (user.logo) {
       const [, type, data] = user.logo.image.match(/^data:image\/(png|jpeg);base64,(.+)$/);
       const scale = Math.min(220 / user.logo.width, 100 / user.logo.height);
       s.image = { type, bytes: imageBytes(data), width: Math.round(user.logo.width * scale), height: Math.round(user.logo.height * scale) };
     }
-    const rows = Math.max(lines.length, s.image ? Math.ceil(s.image.height / 20) : 0);   // en rad är 20 bildpunkter hög
+    const rows = Math.max(row - 1, s.image ? Math.ceil(s.image.height / 20) : 0);   // en rad är 20 bildpunkter hög
     return rows ? rows + 2 : 1;
   }
   let last = { data: "", bytes: null };              // samma logga på alla blad ger en enda bild i filen
@@ -133,10 +139,11 @@ const Sheets = (() => {
       taken.push(s.name);
       const p = list[0].details;
       let row = letterhead(s, user);
-      s.heights[row] = 28; s.set(0, row++, p.customer || name, { b: true, size: 20 });
       s.heights[row] = 21; s.set(0, row++, `Dagbok ${MONTHS[Number(month.slice(5)) - 1].toLowerCase()} ${month.slice(0, 4)}`, { size: 14 });
-      for (const [label, text] of [["Projektnamn", name], ["Internt projektnummer", p.number], ["Kundens projektnummer", p.customerNumber], ["Kundens referens", p.reference], ["Kundens ordernummer", p.order]])
-        if (text) { s.set(0, row, label, { color: "666666" }); s.set(2, row++, text); }
+      s.heights[row] = 28;
+      if (p.customer) s.set(0, row, "Kund:", { color: "666666" });
+      s.set(p.customer ? 2 : 0, row++, p.customer || name, { b: true, size: 20 });
+      row = labels(s, row, [["Projektnamn", name], ["Internt projektnummer", p.number], ["Kundens projektnummer", p.customerNumber], ["Kundens referens", p.reference], ["Kundens ordernummer", p.order]]);
       row++;
       ["Datum", "Dag", "Utfört arbete", "Timmar"].forEach((h, i) => s.set(i, row, h, { b: true, top: true, bottom: true, h: i === 3 ? "right" : "left" }));
       s.repeat = `$${row}:$${row}`;

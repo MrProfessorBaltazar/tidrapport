@@ -17,7 +17,7 @@ A phone page for logging project, hours, kilometres and a comment, with an Excel
 - **Månadsöversikt**: a calendar, hours and km per project, and every entry day by day. Week numbers are on the left. In the calendar, green is 8 hours, yellow is more and red is a past weekday with less. Tap a day to see only that day or add time to it. Tap an entry to correct it.
 - **Projekt**: all projects. Tap one to see and change its details.
 - **Excel-filer**: export one or several months at once, restore from files, and see which files have been restored.
-- **Användare**: your name, company, mail addresses, phone number, address and company logo. They are written at the top of every diary sheet. Empty fields are left out.
+- **Användare**: your name, company, email, the email of the finance department (**Ekonomiavdelning**), phone number, address and company logo. They are written at the top of every diary sheet. Empty fields are left out.
 
 If all entries for a day add up to more than 8 hours, the app says so. It can always be saved anyway. Public holidays are not known to the app, so they turn red in the calendar.
 
