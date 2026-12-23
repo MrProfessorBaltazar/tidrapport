@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <title>Tidrapport</title>
-<meta name="claude:search" content="A Swedish time reporting form for a phone. A person sets up projects with their numbers, references and status, picks a project, enters hours, kilometres and a comment, saves, fixes earlier entries in a list below, and exports a month as an Excel file. A slide-out menu has pages for entry, a month overview with a color-coded calendar, projects, and Excel files, where several months are exported and earlier files restored. Yellow header, large text, one screen. Also known as a timesheet or tidrapport.">
+<meta name="claude:search" content="A Swedish time reporting form for a phone. A person sets up projects with their numbers, references and status, picks a project, enters hours, kilometres and a comment, saves, fixes earlier entries in a list below, and exports a month as an Excel file. A slide-out menu has pages for entry, a month overview with a color-coded calendar, projects, and Excel files, where several months are exported and earlier files restored, and the user's own details with a company logo. Yellow header, large text, one screen. Also known as a timesheet or tidrapport.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'none'">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Tidrapport">
 <link rel="apple-touch-icon" href="icon.png">
@@ -83,13 +83,17 @@ dialog div{display:grid;gap:10px}
 #nameMsg:empty,#chosen:empty,#count:empty{display:none}
 #chosen{margin:-6px 0 0;white-space:pre-line;overflow-wrap:anywhere;font-size:17px}
 #count{color:var(--soft);font-size:16px;font-weight:400}
-#details{display:grid;gap:16px}
+#details,#userFields{display:grid;gap:16px}
 .check{display:flex;align-items:center;gap:14px;min-height:54px}
 .check input{flex:none;width:28px;height:28px;min-height:0;margin:0;padding:0;appearance:auto;-webkit-appearance:auto;accent-color:light-dark(#191813,#ffd21f)}
 #names{margin-bottom:18px}
 #names button{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:12px 0;overflow-wrap:anywhere}
 #names span{display:block;color:var(--soft);font-size:16px;font-weight:400}
-#new,#page-files>button{width:100%;margin-top:12px}
+#new,#page-files>button,#page-user>button{width:100%;margin-top:12px}
+#page-user>p{margin:0 0 16px}
+#userMsg{margin:12px 0 0!important;font-weight:600}
+#userMsg.bad{color:var(--bad)}
+#logo{display:block;max-width:220px;max-height:100px;margin-top:12px;padding:8px;box-sizing:content-box;background:#fff;border:1.5px solid var(--line);border-radius:10px}
 #page-files p{margin:0}
 #months label{display:flex;align-items:center;gap:14px;min-height:60px;padding:8px 0;border-bottom:1px solid var(--line)}
 #months input{flex:none;width:28px;height:28px;min-height:0;margin:0;padding:0;appearance:auto;-webkit-appearance:auto;accent-color:light-dark(#191813,#ffd21f)}
@@ -184,6 +188,20 @@ dialog div{display:grid;gap:10px}
 <h2>Återställda filer</h2>
 <ul id="restored"></ul>
 </div>
+
+<div id="page-user" hidden>
+<p>Uppgifterna och loggan skrivs överst i dagböckerna. Lämna tomt det som inte ska synas.</p>
+<form id="user" novalidate>
+  <div id="userFields" class="wide"></div>
+  <button class="main wide">Spara</button>
+</form>
+<p id="userMsg" role="status"></p>
+<h2>Företagets logga</h2>
+<img id="logo" alt="Din logga" hidden>
+<input id="logoFile" type="file" accept="image/*" hidden>
+<button id="pickLogo" type="button">Välj logga</button>
+<button id="dropLogo" type="button" hidden>Ta bort loggan</button>
+</div>
 </main>
 <dialog id="ask"><p id="askText"></p><div><button id="yes" class="main">Ta bort</button><button id="no">Behåll</button></div></dialog>
 <dialog id="drawer" aria-label="Meny">
@@ -192,11 +210,12 @@ dialog div{display:grid;gap:10px}
   <button type="button" data-page="month">Månadsöversikt</button>
   <button type="button" data-page="projects">Projekt</button>
   <button type="button" data-page="files">Excel-filer</button>
+  <button type="button" data-page="user">Användare</button>
 </nav>
 <button id="close" type="button">Stäng</button>
 </dialog>
-<script src="excel.js?v=9"></script>
-<script src="sheets.js?v=9"></script>
-<script src="app.js?v=9"></script>
+<script src="excel.js?v=10"></script>
+<script src="sheets.js?v=10"></script>
+<script src="app.js?v=10"></script>
 </body>
 </html>

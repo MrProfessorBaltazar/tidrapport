@@ -2,6 +2,7 @@
 // Allt ligger i localStorage under en enda nyckel:
 //   entries   [{ id, date, project, hours, km, comment }]
 //   projects  [{ name, customer, number, customerNumber, order, reference, diary, rate, status }]
+//   user      { first, last, company, mail, mail2, phone, address, logo: { image, width, height } }  skrivs överst i dagböckerna
 //   phone     slumpat namn på den här telefonen, skrivs i exporterna
 //   restored  { "2026-12": true }  månader som hämtats från en Excel-fil
 //   exported  { "2026-12": tid }  när månaden senast exporterades från den här telefonen
@@ -28,6 +29,17 @@ const DETAILS = [
 ];
 // Rubriker som har bytt namn i Excel. Filer från tidigare versioner ska gå att återställa.
 const OLD_NAMES = { "Projektnamn": "Projekt", "Internt projektnummer": "Projektnummer" };
+// Uppgifter om den som använder appen. Det sista är vad telefonen får föreslå i fältet.
+const USER = [
+  ["first", "Förnamn", "given-name"],
+  ["last", "Efternamn", "family-name"],
+  ["company", "Företag", "organization"],
+  ["mail", "Mail", "email"],
+  ["mail2", "Alternativ mail", "email"],
+  ["phone", "Telefonnummer", "tel"],
+  ["address", "Adress", "street-address"]
+];
+const LOGO = { width: 660, height: 300 };            // största storlek som sparas, tre gånger den i dagboken
 const ONGOING = "Pågående", ENDED = "Avslutat";
 const STATUSES = [ONGOING, ENDED];
 let data;
@@ -57,7 +69,7 @@ function load() {
   data = saved ? JSON.parse(saved) : { entries: [], projects: [], changed: {} };
   // Första versionen sparade bara projektens namn.
   data.projects = data.projects.map(p => typeof p === "string" ? { name: p, status: ONGOING } : p);
-  data.restored ??= {}; data.exported ??= {}; data.files ??= [];
+  data.restored ??= {}; data.exported ??= {}; data.files ??= []; data.user ??= {};
 }
 // Ändrar en färsk kopia och sparar den. Går det inte att spara ändras ingenting.
 function update(change) {
@@ -75,17 +87,18 @@ function touch(d, date) { d.changed[monthOf(date)] ??= Date.now(); }
 let page = "entry";
 function go(name) {
   page = name;
-  for (const p of ["entry", "month", "projects", "files"]) $("page-" + p).hidden = p !== name;
+  for (const p of ["entry", "month", "projects", "files", "user"]) $("page-" + p).hidden = p !== name;
   for (const b of document.querySelectorAll("#drawer nav button")) b.dataset.page === name ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current");
   if (name !== "entry") fromMonth = false;
   if (name === "month") { $("monthMsg").textContent = ""; drawOverview(); }
   if (name === "projects") showNames();
   if (name === "files") { resetFiles(); drawMonths(true); }
+  if (name === "user") showUser();
   setTitle();
   scrollTo(0, 0);
 }
 function setTitle() {
-  $("title").textContent = page === "files" ? "Excel-filer" : page === "month" ? "Översikt"
+  $("title").textContent = page === "files" ? "Excel-filer" : page === "month" ? "Översikt" : page === "user" ? "Användare"
     : page === "projects" ? ($("add").hidden ? "Projekt" : openProject === null ? "Nytt projekt" : "Ändra projekt")
     : editing ? "Ändra post" : "Tidrapport";
 }
@@ -308,6 +321,64 @@ $("drop").onclick = () => {
   if (changeProjects(d => { d.projects = d.projects.filter(x => x.name !== openProject); })) { drawProjects(); keepDraft(); showNames(); }
 };
 
+// ---------- Användare ----------
+$("userFields").replaceChildren(...USER.map(([key, label, hint]) => {
+  const l = document.createElement("label"), i = document.createElement("input");
+  i.id = "u-" + key; i.name = key; i.autocomplete = hint;
+  if (hint === "email" || hint === "tel") i.type = hint;
+  l.append(label, i);
+  return l;
+}));
+function sayUser(text, bad) { $("userMsg").textContent = text; $("userMsg").classList.toggle("bad", !!bad); }
+function showUser() {
+  for (const [key] of USER) $("u-" + key).value = data.user[key] || "";
+  sayUser(""); drawLogo();
+}
+function drawLogo() {
+  const logo = data.user.logo;
+  $("logo").hidden = $("dropLogo").hidden = !logo;
+  if (logo) $("logo").src = logo.image; else $("logo").removeAttribute("src");
+  $("pickLogo").textContent = logo ? "Byt logga" : "Välj logga";
+}
+$("user").onsubmit = ev => {
+  ev.preventDefault();
+  try {
+    update(d => { for (const [key] of USER) d.user[key] = tidy($("u-" + key).value); });
+    sayUser("Sparat. Det kommer med nästa gång du exporterar.");
+    document.activeElement?.blur();
+  } catch (e) { console.error(e); sayUser("Kunde inte spara i telefonen.", true); }
+};
+// Loggan sparas direkt när den väljs, förminskad och på vit botten som pappret.
+$("pickLogo").onclick = () => $("logoFile").click();
+$("logoFile").onchange = async () => {
+  const file = $("logoFile").files[0];
+  $("logoFile").value = "";
+  if (!file) return;
+  const url = URL.createObjectURL(file);
+  let logo;
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    const scale = Math.min(LOGO.width / img.naturalWidth, LOGO.height / img.naturalHeight, 1);
+    const c = document.createElement("canvas");
+    c.width = Math.max(1, Math.round(img.naturalWidth * scale)); c.height = Math.max(1, Math.round(img.naturalHeight * scale));
+    const g = c.getContext("2d");
+    g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height);
+    g.drawImage(img, 0, 0, c.width, c.height);
+    let image = c.toDataURL("image/png");
+    if (image.length > 3e5) image = c.toDataURL("image/jpeg", 0.9);      // foton blir för stora som png
+    logo = { image, width: c.width, height: c.height };
+  } catch (e) { console.error(e); return sayUser("Bilden gick inte att läsa. Välj en PNG eller JPG.", true); }
+  finally { URL.revokeObjectURL(url); }
+  try { update(d => { d.user.logo = logo; }); drawLogo(); sayUser("Loggan är sparad. Den kommer med nästa gång du exporterar."); }
+  catch (e) { console.error(e); sayUser("Loggan fick inte plats i telefonen.", true); }
+};
+$("dropLogo").onclick = () => {
+  try { update(d => { delete d.user.logo; }); drawLogo(); sayUser("Loggan är borttagen."); }
+  catch (e) { console.error(e); sayUser("Kunde inte spara i telefonen.", true); }
+};
+
 // ---------- Till Excel ----------
 // En månad där allt tagits bort finns kvar tills den exporterats, så att den gamla filen kan ersättas.
 const allMonths = () => [...new Set([...data.entries.map(e => monthOf(e.date)), ...Object.keys(data.changed)])].sort().reverse();
@@ -331,7 +402,7 @@ function makeFile(month) {
     .map(e => ({ ...e, details: Object.fromEntries(DETAILS.map(([key]) => [key, byName(e.project)?.[key] || ""])) }));
   const name = `Tidrapport ${month}.xlsx`;           // samma namn varje gång, så att den nya ersätter den gamla
   const info = { title: "Tidrapport " + month, keywords: data.phone || "" };
-  return new File([Excel.make(Sheets.all(entries, month, DETAILS), info)], name, { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+  return new File([Excel.make(Sheets.all(entries, month, DETAILS, data.user), info)], name, { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
 }
 // En fil per månad, alla på en gång. Ger en text att visa, eller "" om användaren avbröt.
 async function exportMonths(months) {

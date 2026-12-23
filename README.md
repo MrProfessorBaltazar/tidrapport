@@ -11,12 +11,13 @@ A phone page for logging project, hours, kilometres and a comment, with an Excel
 
 ## Pages
 
-**Meny** slides out with four pages:
+**Meny** slides out with five pages:
 
 - **Ny tid**: enter time, export one month, and see and change the latest entries.
 - **Månadsöversikt**: a calendar, hours and km per project, and every entry day by day. Week numbers are on the left. In the calendar, green is 8 hours, yellow is more and red is a past weekday with less. Tap a day to see only that day or add time to it. Tap an entry to correct it.
 - **Projekt**: all projects. Tap one to see and change its details.
 - **Excel-filer**: export one or several months at once, restore from files, and see which files have been restored.
+- **Användare**: your name, company, mail addresses, phone number, address and company logo. They are written at the top of every diary sheet. Empty fields are left out.
 
 If all entries for a day add up to more than 8 hours, the app says so. It can always be saved anyway. Public holidays are not known to the app, so they turn red in the calendar.
 
@@ -39,7 +40,7 @@ Exporting several months gives one file per month, shared together. The app show
 
 1. `Tid`: the raw data. Columns: Datum, Projektnamn, Timmar, Km, Kommentar, Kund, Internt projektnummer, Kundens projektnummer, Kundens ordernummer, Kundens referens, Kräver dagbok, Debitering per timme. Older files have fewer columns, and call two of them Projekt and Projektnummer. Restore reads both.
 2. `Fakturaunderlag`: the invoice basis, with one row per project that has hours or km that month. Debitering comes from the project. The km price is filled in as 7.5 on each row and can be changed there. Tidigare Faktura is left empty.
-3. One diary per project marked Kräver dagbok, named after the project with `Dagbok` at the end. Excel allows 31 characters in a sheet name, so long names are cut.
+3. One diary per project marked Kräver dagbok, with your details and logo at the top, named after the project with `Dagbok` at the end. Excel allows 31 characters in a sheet name, so long names are cut.
 
 - What is typed in the file, such as another km price, is lost when a new export replaces it. Do it last, or save the invoice file under another name.
 - The file holds all customers and prices. To send a customer their diary, save only that sheet as a PDF.
@@ -52,7 +53,7 @@ Exporting several months gives one file per month, shared together. The app show
 
 - If two files are for the same month, the newest export is used. The app writes the export time inside each file, so renaming or copying it doesn't matter. If it can't tell which is newest, it asks for only one.
 - Entries already on the phone are never changed. Months that may already be there are left alone.
-- Not in the files, so not restored: entries made after the last export, projects without entries, and project status. Restored projects are set to Pågående.
+- Not in the files, so not restored: entries made after the last export, projects without entries, project status, and the details and logo under Användare. Restored projects are set to Pågående.
 - Rows without a valid date, project or hours are skipped, and the app says how many.
 
 ## Put it online
@@ -76,7 +77,7 @@ Several people can use the same address. Each phone has its own projects and ent
 ## Files
 
 - `index.html`: the page and its styling
-- `app.js`: saving, projects, list and export
+- `app.js`: saving, projects, list, user details and export
 - `sheets.js`: what is on each sheet in the Excel file
 - `excel.js`: writes and reads Excel files
 - `icon.png`: the home screen icon

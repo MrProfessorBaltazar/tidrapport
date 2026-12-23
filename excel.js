@@ -26,7 +26,7 @@ const Excel = (() => {
     const parts = [], index = [];
     let offset = 0;
     for (const [name, text] of files) {
-      const n = utf8(name), data = utf8(text);
+      const n = utf8(name), data = typeof text === "string" ? utf8(text) : text;
       const info = new DataView(new ArrayBuffer(26));      // samma fält i båda huvudena
       info.setUint16(0, 20, true);                         // version
       info.setUint16(6, 0, true); info.setUint16(8, 0x21, true);   // tid och datum: 1980-01-01
@@ -58,6 +58,7 @@ const Excel = (() => {
     const rows = new Map();
     const s = {
       name, widths, rows, merges: [], heights: {}, freeze: 0, print: null, repeat: null,
+      image: null,                                   // { bytes, type: "png" eller "jpeg", width, height } i bildpunkter
       // value: text, tal, "" för en tom cell med stil, eller { f: formel, v: uträknat värde }
       set(col, row, value, style = {}) {
         if (!rows.has(row)) rows.set(row, new Map());
@@ -102,12 +103,21 @@ const Excel = (() => {
     if (typeof value === "object") return `${open}${typeof value.v === "string" ? ' t="str"' : ""}><f>${xml(value.f)}</f><v>${xml(value.v)}</v></c>`;
     return `${open} t="inlineStr"><is><t xml:space="preserve">${xml(value)}</t></is></c>`;
   }
+  // Bilden läggs överst till höger, i linje med sista kolumnens högerkant.
+  function drawingXml(s) {
+    const { width, height } = s.image, emu = px => Math.round(px * 9525);
+    const pixels = s.widths.map(w => Math.trunc(w * 7));
+    let left = Math.max(0, pixels.reduce((a, b) => a + b) - width - 2), col = 0;
+    while (left >= pixels[col]) left -= pixels[col++];
+    const DRAW = "http://schemas.openxmlformats.org/drawingml/2006";
+    return `${HEAD}<xdr:wsDr xmlns:xdr="${DRAW}/spreadsheetDrawing" xmlns:a="${DRAW}/main"><xdr:oneCellAnchor><xdr:from><xdr:col>${col}</xdr:col><xdr:colOff>${emu(left)}</xdr:colOff><xdr:row>0</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:ext cx="${emu(width)}" cy="${emu(height)}"/><xdr:pic><xdr:nvPicPr><xdr:cNvPr id="2" name="Logga" descr="Logga"/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr><xdr:blipFill><a:blip xmlns:r="${REL}" r:embed="rId1"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${emu(width)}" cy="${emu(height)}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:oneCellAnchor></xdr:wsDr>`;
+  }
   function sheetXml(s, first, styles) {
     const sorted = map => [...map].sort((a, b) => a[0] - b[0]);
     const cols = s.widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join("");
     const rows = sorted(s.rows).map(([n, cells]) => `<row r="${n}"${s.heights[n] ? ` ht="${s.heights[n]}"` : ""}>${sorted(cells).map(([c, [value, style]]) => cell(letter(c) + n, value, styles.add(style))).join("")}</row>`).join("");
     const pane = s.freeze ? `<pane ySplit="${s.freeze}" topLeftCell="A${s.freeze + 1}" activePane="bottomLeft" state="frozen"/>` : "";
-    return `${HEAD}<worksheet xmlns="${MAIN}"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView${first ? ' tabSelected="1"' : ""} workbookViewId="0">${pane}</sheetView></sheetViews><cols>${cols}</cols><sheetData>${rows}</sheetData>${s.merges.length ? `<mergeCells count="${s.merges.length}">${s.merges.map(m => `<mergeCell ref="${m}"/>`).join("")}</mergeCells>` : ""}<pageMargins left="0.5" right="0.5" top="0.6" bottom="0.6" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="portrait" fitToHeight="0"/></worksheet>`;
+    return `${HEAD}<worksheet xmlns="${MAIN}"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView${first ? ' tabSelected="1"' : ""} workbookViewId="0">${pane}</sheetView></sheetViews><cols>${cols}</cols><sheetData>${rows}</sheetData>${s.merges.length ? `<mergeCells count="${s.merges.length}">${s.merges.map(m => `<mergeCell ref="${m}"/>`).join("")}</mergeCells>` : ""}<pageMargins left="0.5" right="0.5" top="0.6" bottom="0.6" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="portrait" fitToHeight="0"/>${s.image ? `<drawing xmlns:r="${REL}" r:id="rId1"/>` : ""}</worksheet>`;
   }
 
   // Bladnamn i Excel: högst 31 tecken, vissa tecken är förbjudna och två blad får inte heta lika.
@@ -125,19 +135,33 @@ const Excel = (() => {
   function make(sheets, info) {
     const styles = styleBook();
     const pages = sheets.map((s, i) => [`xl/worksheets/sheet${i + 1}.xml`, sheetXml(s, i === 0, styles)]);
+    // Samma bild på flera blad sparas bara en gång i filen.
+    const images = [...new Set(sheets.map(s => s.image?.bytes).filter(Boolean))], pictures = [], extra = [];
+    const relation = (type, target) => `${HEAD}<Relationships xmlns="${PACK}/relationships"><Relationship Id="rId1" Type="${REL}/${type}" Target="${target}"/></Relationships>`;
+    const imageName = s => `image${images.indexOf(s.image.bytes) + 1}.${s.image.type}`;
+    sheets.forEach((s, i) => {
+      if (!s.image) return;
+      const path = `xl/media/${imageName(s)}`;
+      if (!pictures.some(([p]) => p === path)) pictures.push([path, s.image.bytes]);
+      extra.push(
+        [`xl/worksheets/_rels/sheet${i + 1}.xml.rels`, relation("drawing", `../drawings/drawing${i + 1}.xml`)],
+        [`xl/drawings/drawing${i + 1}.xml`, drawingXml(s)],
+        [`xl/drawings/_rels/drawing${i + 1}.xml.rels`, relation("image", `../media/${imageName(s)}`)]);
+    });
+    const drawings = extra.map(([path]) => path).filter(path => /drawing\d+\.xml$/.test(path));
     const quoted = s => "'" + s.name.replace(/'/g, "''") + "'!";
     const names = sheets.flatMap((s, i) => [
       s.print && `<definedName name="_xlnm.Print_Area" localSheetId="${i}">${xml(quoted(s) + s.print)}</definedName>`,
       s.repeat && `<definedName name="_xlnm.Print_Titles" localSheetId="${i}">${xml(quoted(s) + s.repeat)}</definedName>`
     ]).filter(Boolean).join("");
     const parts = zip([
-      ["[Content_Types].xml", `${HEAD}<Types xmlns="${PACK}/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="${TYPE}.sheet.main+xml"/>${pages.map(([path]) => `<Override PartName="/${path}" ContentType="${TYPE}.worksheet+xml"/>`).join("")}<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/><Override PartName="/xl/styles.xml" ContentType="${TYPE}.styles+xml"/></Types>`],
+      ["[Content_Types].xml", `${HEAD}<Types xmlns="${PACK}/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>${images.length ? '<Default Extension="png" ContentType="image/png"/><Default Extension="jpeg" ContentType="image/jpeg"/>' : ""}<Override PartName="/xl/workbook.xml" ContentType="${TYPE}.sheet.main+xml"/>${pages.map(([path]) => `<Override PartName="/${path}" ContentType="${TYPE}.worksheet+xml"/>`).join("")}${drawings.map(path => `<Override PartName="/${path}" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>`).join("")}<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/><Override PartName="/xl/styles.xml" ContentType="${TYPE}.styles+xml"/></Types>`],
       ["_rels/.rels", `${HEAD}<Relationships xmlns="${PACK}/relationships"><Relationship Id="rId1" Type="${REL}/officeDocument" Target="xl/workbook.xml"/><Relationship Id="rId2" Type="${PACK}/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>`],
       ["docProps/core.xml", `${HEAD}<cp:coreProperties xmlns:cp="${PACK}/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>${xml(info.title)}</dc:title><dc:creator>${CREATOR}</dc:creator><cp:keywords>${xml(info.keywords)}</cp:keywords><dcterms:created xsi:type="dcterms:W3CDTF">${new Date().toISOString().slice(0, 19)}Z</dcterms:created></cp:coreProperties>`],
       ["xl/workbook.xml", `${HEAD}<workbook xmlns="${MAIN}" xmlns:r="${REL}"><sheets>${sheets.map((s, i) => `<sheet name="${xml(s.name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join("")}</sheets>${names ? `<definedNames>${names}</definedNames>` : ""}<calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>`],
       ["xl/_rels/workbook.xml.rels", `${HEAD}<Relationships xmlns="${PACK}/relationships">${sheets.map((s, i) => `<Relationship Id="rId${i + 1}" Type="${REL}/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join("")}<Relationship Id="rId${sheets.length + 1}" Type="${REL}/styles" Target="styles.xml"/></Relationships>`],
       ["xl/styles.xml", styles.xml()],
-      ...pages
+      ...pages, ...extra, ...pictures
     ]);
     return new Blob(parts, { type: TYPE + ".sheet" });
   }

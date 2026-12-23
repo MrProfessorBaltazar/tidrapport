@@ -109,20 +109,37 @@ const Sheets = (() => {
   const I = c => c + 1;              // kolumnen till höger, för enheten
 
   // ---------- Dagbok ----------
+  // Den som skickar dagboken: uppgifterna till vänster och loggan till höger. Ger nästa lediga rad.
+  function letterhead(s, user) {
+    const lines = [user.company, [user.first, user.last].filter(Boolean).join(" "), user.address, user.phone, user.mail, user.mail2].filter(Boolean);
+    lines.forEach((text, i) => s.set(0, i + 1, text, { b: i === 0 }));
+    if (user.logo) {
+      const [, type, data] = user.logo.image.match(/^data:image\/(png|jpeg);base64,(.+)$/);
+      const scale = Math.min(220 / user.logo.width, 100 / user.logo.height);
+      s.image = { type, bytes: imageBytes(data), width: Math.round(user.logo.width * scale), height: Math.round(user.logo.height * scale) };
+    }
+    const rows = Math.max(lines.length, s.image ? Math.ceil(s.image.height / 20) : 0);   // en rad är 20 bildpunkter hög
+    return rows ? rows + 2 : 1;
+  }
+  let last = { data: "", bytes: null };              // samma logga på alla blad ger en enda bild i filen
+  function imageBytes(data) {
+    if (last.data !== data) last = { data, bytes: Uint8Array.from(atob(data), c => c.charCodeAt(0)) };
+    return last.bytes;
+  }
   // Ett blad per projekt där kunden kräver dagbok. Bladet heter som projektet, kundens namn står överst.
-  function diaries(entries, month, taken) {
+  function diaries(entries, month, taken, user) {
     return group(entries.filter(e => e.details.diary), e => e.project).map(({ name, list }) => {
       const s = Excel.sheet(Excel.sheetName(name, " Dagbok", taken), [13, 11, 76, 9]);
       taken.push(s.name);
       const p = list[0].details;
-      s.set(0, 1, p.customer || name, { b: true, size: 20 }); s.heights[1] = 28;
-      s.set(0, 2, `Dagbok ${MONTHS[Number(month.slice(5)) - 1].toLowerCase()} ${month.slice(0, 4)}`, { size: 14 }); s.heights[2] = 21;
-      let row = 3;
+      let row = letterhead(s, user);
+      s.heights[row] = 28; s.set(0, row++, p.customer || name, { b: true, size: 20 });
+      s.heights[row] = 21; s.set(0, row++, `Dagbok ${MONTHS[Number(month.slice(5)) - 1].toLowerCase()} ${month.slice(0, 4)}`, { size: 14 });
       for (const [label, text] of [["Projektnamn", name], ["Internt projektnummer", p.number], ["Kundens projektnummer", p.customerNumber], ["Kundens referens", p.reference], ["Kundens ordernummer", p.order]])
         if (text) { s.set(0, row, label, { color: "666666" }); s.set(2, row++, text); }
       row++;
       ["Datum", "Dag", "Utfört arbete", "Timmar"].forEach((h, i) => s.set(i, row, h, { b: true, top: true, bottom: true, h: i === 3 ? "right" : "left" }));
-      s.freeze = row; s.repeat = `$${row}:$${row}`;
+      s.repeat = `$${row}:$${row}`;
       const from = ++row;
       let current = null, before = null;
       for (const e of list) {
@@ -147,9 +164,9 @@ const Sheets = (() => {
     });
   }
 
-  function all(entries, month, details) {
+  function all(entries, month, details, user = {}) {
     const sheets = [raw(entries, details), invoice(entries, month)];
-    return [...sheets, ...diaries(entries, month, sheets.map(s => s.name))];
+    return [...sheets, ...diaries(entries, month, sheets.map(s => s.name), user)];
   }
   return { all, week };
 })();
