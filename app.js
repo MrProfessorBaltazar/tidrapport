@@ -8,14 +8,35 @@
 //   exported  { "2026-12": tid }  när månaden senast exporterades från den här telefonen
 //   files     [{ name, month, count, at }]  filer som återställts, nyast först
 //   changed   { "2026-12": tid }  månader med ändringar som inte är exporterade
+//
+// Vill du ändra något? Börja i GUIDE.md. Inställningarna du oftast vill ändra står direkt här nedanför.
+//
+// Filen är uppdelad så här, sök på rubriken för att hitta rätt:
+//   Hjälp             små funktioner för datum, siffror och text
+//   Spara i telefonen läser och skriver allt som är sparat
+//   Sidor             menyn och bytet mellan sidor
+//   Formuläret        sidan Ny tid
+//   Projekt           sidan Projekt
+//   Användare         sidan Användare och loggan
+//   Till Excel        gör filerna och delar dem
+//   Återställ         läser tillbaka exporterade filer
+//   Listan            Senaste och Dag för dag
+//   Månadsöversikt    kalendern och summorna
+//   Start             det som händer när appen öppnas
+//
+// $("hours") betyder elementet med id="hours" i index.html.
 "use strict";
 {
+// ---------- Inställningar ----------
 const $ = id => document.getElementById(id);
+// Ändra aldrig KEY. Då hittar appen inte det som redan är sparat i telefonerna.
 const KEY = "tidrapport", DRAFT = "tidrapport-utkast";
 const SHOWN = 20;                    // antal poster i listan "Senaste"
 const DAY = 8;                       // en hel arbetsdag: grön i kalendern, varning om det blir mer
 const MAX_COMMENT = 100;             // tecken, äldre längre kommentarer lämnas orörda
 const REMIND_AFTER = 7 * 864e5;      // påminn överst efter sju dagar
+// Varje rad är [namn i koden, text på skärmen och rubrik i Excel, sort].
+// Namnet i koden får aldrig ändras. Byter du texten måste den gamla in i OLD_NAMES här nedanför.
 // Uppgifter om ett projekt. Alla är frivilliga och följer med i Excel, sist på varje rad.
 // En ny rad här räcker för att lägga till en uppgift. Lägg den sist.
 const DETAILS = [
@@ -39,9 +60,12 @@ const USER = [
   ["phone", "Telefonnummer", "tel"],
   ["address", "Adress", "street-address"]
 ];
+// Loggans storlek i själva dagboken ändras i letterhead() i sheets.js.
 const LOGO = { width: 660, height: 300 };            // största storlek som sparas, tre gånger den i dagboken
 const ONGOING = "Pågående", ENDED = "Avslutat";
 const STATUSES = [ONGOING, ENDED];
+
+// ---------- Det appen kommer ihåg medan den är öppen ----------
 let data;
 let editing = null;                  // Id för posten som ändras, annars null
 let dateTouched = false;
@@ -51,6 +75,8 @@ let pickedDay = null;                // dagen som är vald i kalendern, null fö
 let fromEntry = false;               // projektsidan öppnades med knappen på sidan Ny tid
 
 // ---------- Hjälp ----------
+// pad: 7 blir "07". today: dagens datum som "2026-12-23". show: 7.5 blir "7,5".
+// toNumber: "7,5" blir 7.5, tomt blir "" och annat än siffror blir NaN.
 const pad = n => String(n).padStart(2, "0");
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
 const toNumber = s => { s = s.trim().replace(/\s/g, "").replace(",", "."); return s === "" ? "" : /^\d*\.?\d+$|^\d+\.$/.test(s) ? Number(s) : NaN; };
@@ -78,12 +104,15 @@ function update(change) {
   try { localStorage.setItem(KEY, JSON.stringify(data)); }
   catch (e) { load(); throw e; }
 }
+// byName: projektet med ett visst namn. ongoing: namnen på projekt som inte är avslutade.
+// touch: märker månaden som ändrad, så att appen påminner om att exportera den.
 const byName = name => data.projects.find(p => p.name === name);
 const needsDiary = name => !!byName(name)?.diary;
 const ongoing = () => data.projects.filter(p => p.status !== ENDED).map(p => p.name);
 function touch(d, date) { d.changed[monthOf(date)] ??= Date.now(); }
 
 // ---------- Sidor ----------
+// go("month") visar månadsöversikten. Namnen är desamma som i id="page-..." och data-page="..." i index.html.
 let page = "entry";
 function go(name) {
   page = name;
@@ -97,6 +126,7 @@ function go(name) {
   setTitle();
   scrollTo(0, 0);
 }
+// Rubriken i det gula fältet.
 function setTitle() {
   $("title").textContent = page === "files" ? "Excel-filer" : page === "month" ? "Översikt" : page === "user" ? "Användare"
     : page === "projects" ? ($("add").hidden ? "Projekt" : openProject === null ? "Nytt projekt" : "Ändra projekt")
@@ -111,6 +141,7 @@ $("drawer").onclick = ev => {
 };
 
 // ---------- Formuläret ----------
+// Meddelandet under kommentaren. bad ger röd text och warn orange.
 function say(text, bad, warn) { $("msg").textContent = text; $("msg").classList.toggle("bad", !!bad); $("msg").classList.toggle("warn", !!warn); }
 // Text om dagen har fler än åtta timmar, annars "". extra är timmar som inte är sparade än.
 function longDay(date, start, extra = 0, without = null) {
@@ -123,6 +154,7 @@ function warnLongDay() {
   const text = hours > 0 && hours <= 24 && date ? longDay(date, "Dagen får", hours, editing) : "";
   say(text, false, true);
 }
+// Väljer ett projekt i listan, även ett avslutat om en gammal post öppnas.
 function setProject(name) {
   if (name && ![...$("project").options].some(o => o.value === name)) $("project").add(new Option(name, name));
   $("project").value = name || "";
@@ -140,12 +172,14 @@ function countComment() {
   $("count").textContent = n >= MAX_COMMENT * 0.8 ? `${n} av ${MAX_COMMENT} tecken` : "";
 }
 $("comment").maxLength = MAX_COMMENT;
+// Fyller formuläret med en post.
 function fill(e) {
   setProject(e.project);
   $("hours").value = show(e.hours); $("km").value = show(e.km);
   $("date").value = e.date; $("comment").value = e.comment;
   countComment();
 }
+// Växlar mellan ny post (null) och ändring av en post som redan finns.
 function mode(id) {
   editing = id;
   setTitle();
@@ -159,6 +193,7 @@ function clearForm() {
   fill({ project: ongoing().includes(last) ? last : "", hours: "", km: "", date: today(), comment: "" });
   try { localStorage.removeItem(DRAFT); } catch {}
 }
+// Det halvskrivna sparas hela tiden, så att det finns kvar om appen stängs.
 function keepDraft() {
   const draft = { editing, dateTouched };
   for (const f of ["project", "hours", "km", "date", "comment"]) draft[f] = $(f).value;
@@ -172,6 +207,7 @@ function restoreDraft() {
   fill({ ...d, date: d.dateTouched ? d.date : today() });
 }
 
+// Knappen Spara: kontrollerar fälten uppifrån och ner, sparar och tömmer formuläret.
 $("form").onsubmit = ev => {
   ev.preventDefault();
   const hours = toNumber($("hours").value), km = toNumber($("km").value);
@@ -212,6 +248,7 @@ function finish(text, warn) {
 // Tömmer bara formuläret. Sparade tider rörs aldrig.
 $("clear").onclick = () => { clearForm(); setProject(""); say(""); };
 $("cancel").onclick = () => { clearForm(); say(""); finish(""); };
+// Ta bort frågar alltid först.
 $("remove").onclick = () => {
   const e = data.entries.find(x => x.id === editing);
   if (!e) return;
@@ -232,6 +269,7 @@ $("yes").onclick = () => {
 $("form").addEventListener("input", e => { if (e.target.id === "date") dateTouched = true; showChosen(); countComment(); warnLongDay(); keepDraft(); });
 
 // ---------- Projekt ----------
+// Ritar om listan i formuläret och listan på sidan Projekt.
 function drawProjects() {
   const chosen = $("project").value;
   $("project").replaceChildren(new Option("Välj projekt", ""), ...ongoing().map(p => new Option(p, p)));
@@ -253,6 +291,7 @@ function showNames() {
   $("nameList").hidden = false; $("add").hidden = true;
   setTitle();
 }
+// Öppnar formuläret för ett projekt, eller ett tomt för ett nytt.
 function showProject(p) {
   openProject = p ? p.name : null;
   $("nameList").hidden = true; $("add").hidden = false;
@@ -270,6 +309,7 @@ function changeProjects(change) {
   try { update(change); return true; }
   catch (e) { console.error(e); $("nameMsg").textContent = "Kunde inte spara i telefonen."; return false; }
 }
+// tidy tar bort onödiga mellanslag. Fälten i formuläret skapas av listan DETAILS överst.
 const tidy = s => s.trim().replace(/\s+/g, " ");
 $("details").replaceChildren(...DETAILS.map(([key, label, type]) => {
   const l = document.createElement("label"), i = document.createElement("input");
@@ -283,6 +323,7 @@ $("status").replaceChildren(...STATUSES.map(s => new Option(s, s)));
 $("projects").onclick = () => { go("projects"); fromEntry = true; if (!data.projects.length) showProject(null); };
 $("new").onclick = () => showProject(null);
 $("back").onclick = () => { data.projects.length ? showNames() : go("entry"); scrollTo(0, 0); };
+// Knappen Spara projekt.
 $("add").onsubmit = ev => {
   ev.preventDefault();
   const p = { name: tidy($("name").value), status: $("status").value };
@@ -322,6 +363,7 @@ $("drop").onclick = () => {
 };
 
 // ---------- Användare ----------
+// Fälten skapas av listan USER överst i filen.
 $("userFields").replaceChildren(...USER.map(([key, label, hint]) => {
   const l = document.createElement("label"), i = document.createElement("input");
   i.id = "u-" + key; i.name = key; i.autocomplete = hint;
@@ -382,6 +424,7 @@ $("dropLogo").onclick = () => {
 // ---------- Till Excel ----------
 // En månad där allt tagits bort finns kvar tills den exporterats, så att den gamla filen kan ersättas.
 const allMonths = () => [...new Set([...data.entries.map(e => monthOf(e.date)), ...Object.keys(data.changed)])].sort().reverse();
+// Rutan Till Excel på sidan Ny tid, och påminnelsen överst.
 function drawExport() {
   const months = allMonths();
   const chosen = $("month").value;
@@ -396,6 +439,7 @@ function drawExport() {
   $("remind").hidden = !old.length;
   $("remind").textContent = "Kom ihåg att exportera " + old.map(monthName).join(", ") + ".";
 }
+// Samlar månadens poster och låter sheets.js och excel.js göra filen.
 function makeFile(month) {
   const entries = data.entries.filter(e => monthOf(e.date) === month)
     .sort((a, b) => a.date.localeCompare(b.date))
@@ -536,6 +580,7 @@ function restore(d, files) {
   d.projects.sort((a, b) => a.name.localeCompare(b.name, "sv"));
   return { notes, added };
 }
+
 let picked = null;                   // inlästa filer som väntar på Återställ
 function tell(lines, bad) {
   $("found").replaceChildren(...lines.map(t => { const p = document.createElement("p"); p.textContent = t; return p; }));
@@ -548,6 +593,7 @@ function resetFiles() {
 }
 $("stop").onclick = () => resetFiles();
 $("pick").onclick = () => $("files").click();
+// Filerna läses och provas först. Ingenting sparas förrän man trycker på Återställ.
 $("files").onchange = async () => {
   const chosen = [...$("files").files];
   if (!chosen.length) return;
@@ -594,6 +640,7 @@ function drawEntries(box, entries, heading, open) {
   }
 }
 function openEntry(e) { mode(e.id); dateTouched = true; fill(e); say(""); keepDraft(); scrollTo(0, 0); }
+// Ritar om sidorna efter att något har ändrats.
 function draw() {
   drawProjects(); drawExport();
   if (page === "month") drawOverview();
@@ -616,6 +663,7 @@ function draw() {
 }
 
 // ---------- Månadsöversikt ----------
+// Summor per projekt, kalendern och alla poster i den valda månaden.
 function drawOverview() {
   const now = monthOf(today()), months = [...new Set([now, ...data.entries.map(e => monthOf(e.date))])].sort().reverse();
   const chosen = $("which").value;
@@ -702,6 +750,7 @@ else {
     $("app").replaceChildren("Det gick inte att läsa tiderna i telefonen. Inget har tagits bort.");
   }
 }
+// Börjar med ett tomt formulär men tar tillbaka det som var halvskrivet.
 function clearFormFirst() {
   const draft = localStorage.getItem(DRAFT);
   clearForm();

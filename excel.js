@@ -1,5 +1,6 @@
 // Skriver och läser enkla Excel-filer (.xlsx) direkt i telefonen, utan hjälpbibliotek.
 // En xlsx-fil är en zip med några xml-filer i. När appen skriver packas de utan komprimering.
+// Den här filen behöver du normalt inte ändra. Vad som står på bladen bestäms i sheets.js.
 "use strict";
 const Excel = (() => {
   const utf8 = s => new TextEncoder().encode(s);

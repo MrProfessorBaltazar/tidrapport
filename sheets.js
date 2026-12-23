@@ -1,10 +1,22 @@
 // Bladen i den exporterade Excel-filen: rådata, fakturaunderlag och dagböcker.
 // Alla får månadens poster i datumordning: [{ date, project, hours, km, comment, details }]
+//
+// Här ändrar du vad som står i Excel-filen. Exempel finns i GUIDE.md.
+//   raw()        fliken Tid
+//   invoice()    fliken Fakturaunderlag
+//   letterhead() dina uppgifter och loggan överst i dagboken
+//   diaries()    resten av dagboken
+//
+// Så skrivs en cell: s.set(kolumn, rad, värde, utseende). Kolumn 0 är A, 1 är B och 2 är C. Rader börjar på 1.
+// Utseende: { b: true } fet, size textstorlek, color textfärg, fill bakgrund, h: "center" eller "right",
+// top och bottom linje, wrap radbryt, format till exempel "0.0#" för 7,5.
+// En formel skrivs { f: formeln, v: det uträknade värdet }. Ändrar du den ena måste du ändra den andra.
 "use strict";
 const Sheets = (() => {
   const KM_PRICE = 7.5;              // förifyllt kilometerpris, ändras per rad i Excel
   const WEEKDAYS = ["Söndag", "Måndag", "Tisdag", "Onsdag", "Torsdag", "Fredag", "Lördag"];
   const MONTHS = ["Januari", "Februari", "Mars", "April", "Maj", "Juni", "Juli", "Augusti", "September", "Oktober", "November", "December"];
+  // round: högst två decimaler. total: summan av timmar eller km. weekday: 0 är söndag och 6 är lördag.
   const round = n => Math.round(n * 100) / 100;
   const total = (list, key) => round(list.reduce((t, e) => t + (Number(e[key]) || 0), 0));
   const weekday = iso => new Date(iso + "T12:00:00").getDay();
@@ -43,6 +55,7 @@ const Sheets = (() => {
   // ---------- Fakturaunderlag ----------
   // Samma uppställning som den egna mallen: A till Q skrivs ut, timmar per dag ligger till höger.
   function invoice(entries, month) {
+    // Bokstäverna är kolumnerna i Excel. AX och AY ligger till höger om dagarna och skrivs inte ut.
     const B = 1, D = 3, F = 5, H = 7, J = 9, K = 10, L = 11, N = 13, P = 15, R = 17, S = 18, AW = 48, AX = 49, AY = 50;
     const KR = '#,##0\\ "kr"', HOURS = "0.0#";
     const days = new Date(Number(month.slice(0, 4)), Number(month.slice(5)), 0).getDate();
@@ -115,10 +128,17 @@ const Sheets = (() => {
     return row;
   }
   // Den som skickar dagboken: uppgifterna till vänster och loggan till höger. Ger nästa lediga rad.
+  // Största storleken på loggan är 220 gånger 100 bildpunkter.
   function letterhead(s, user) {
     let row = 1;
     if (user.company) s.set(0, row++, user.company, { b: true });
-    row = labels(s, row, [["Medarbetare", [user.first, user.last].filter(Boolean).join(" ")], ["Adress", user.address], ["Telefonnummer", user.phone], ["Email", user.mail], ["Ekonomiavdelning", user.mail2]]);
+    row = labels(s, row, [
+      ["Medarbetare", [user.first, user.last].filter(Boolean).join(" ")],
+      ["Adress", user.address],
+      ["Telefonnummer", user.phone],
+      ["Email", user.mail],
+      ["Ekonomiavdelning", user.mail2]
+    ]);
     if (user.logo) {
       const [, type, data] = user.logo.image.match(/^data:image\/(png|jpeg);base64,(.+)$/);
       const scale = Math.min(220 / user.logo.width, 100 / user.logo.height);
@@ -143,7 +163,13 @@ const Sheets = (() => {
       s.heights[row] = 28;
       if (p.customer) s.set(0, row, "Kund:", { color: "666666" });
       s.set(p.customer ? 2 : 0, row++, p.customer || name, { b: true, size: 20 });
-      row = labels(s, row, [["Projektnamn", name], ["Internt projektnummer", p.number], ["Kundens projektnummer", p.customerNumber], ["Kundens referens", p.reference], ["Kundens ordernummer", p.order]]);
+      row = labels(s, row, [
+        ["Projektnamn", name],
+        ["Internt projektnummer", p.number],
+        ["Kundens projektnummer", p.customerNumber],
+        ["Kundens referens", p.reference],
+        ["Kundens ordernummer", p.order]
+      ]);
       row++;
       ["Datum", "Dag", "Utfört arbete", "Timmar"].forEach((h, i) => s.set(i, row, h, { b: true, top: true, bottom: true, h: i === 3 ? "right" : "left" }));
       s.repeat = `$${row}:$${row}`;
@@ -171,6 +197,7 @@ const Sheets = (() => {
     });
   }
 
+  // Alla flikar i den ordning de hamnar i filen. Tid ska alltid vara först.
   function all(entries, month, details, user = {}) {
     const sheets = [raw(entries, details), invoice(entries, month)];
     return [...sheets, ...diaries(entries, month, sheets.map(s => s.name), user)];

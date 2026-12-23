@@ -76,6 +76,7 @@ Several people can use the same address. Each phone has its own projects and ent
 
 ## Files
 
+- `GUIDE.md`: how to make simple changes yourself, in Swedish
 - `index.html`: the page and its styling
 - `app.js`: saving, projects, list, user details and export
 - `sheets.js`: what is on each sheet in the Excel file
