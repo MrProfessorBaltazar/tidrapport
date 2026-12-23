@@ -9,9 +9,19 @@ A phone page for logging project, hours, kilometres and a comment, with an Excel
 - Export as often as needed. Each file holds the whole month so far, so the newest file replaces the older one. Never add two files for the same month together.
 - The app shows which months have changes that are not exported, and reminds at the top after seven days.
 
+## Pages
+
+**Meny** slides out with three pages:
+
+- **Ny tid**: enter time, export one month, and see and change the latest entries.
+- **Projekt**: all projects. Tap one to see and change its details.
+- **Excel-filer**: export one or several months at once, restore from files, and see which files have been restored.
+
+Exporting several months gives one file per month, shared together. The app shows when a month was last exported from this phone, but it can't check that the file was actually saved in OneDrive.
+
 ## Projects
 
-- **Hantera projekt** holds the name, customer, project number, the customer's project number, order number and reference, and a status. Only the name is required.
+- Each project holds the name, customer, project number, the customer's project number, order number and reference, and a status. Only the name is required.
 - A project with the status Avslutat is hidden when entering time. Its old entries stay.
 - Changing a name or a detail also applies to old entries, so the app asks for those months to be exported again.
 - A project can only be deleted if it has no entries.
@@ -22,7 +32,7 @@ One sheet, `Tid`, with these columns in this order: Datum, Projekt, Timmar, Km, 
 
 ## New phone or empty app
 
-1. Open the app from its icon and tap **Meny**. Do this before entering new time.
+1. Open the app from its icon and tap **Meny**, then **Excel-filer**. Do this before entering new time.
 2. Tap **Välj filer** and pick the exported files, several at once if needed.
 3. Check the summary and tap **Återställ**.
 

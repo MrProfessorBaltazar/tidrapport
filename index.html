@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Tidrapport</title>
-<meta name="claude:search" content="A Swedish time reporting form for a phone. A person sets up projects with their numbers, references and status, picks a project, enters hours, kilometres and a comment, saves, fixes earlier entries in a list below, and exports a month as an Excel file. A menu restores entries from exported files. Yellow header, large text, one screen. Also known as a timesheet or tidrapport.">
+<meta name="claude:search" content="A Swedish time reporting form for a phone. A person sets up projects with their numbers, references and status, picks a project, enters hours, kilometres and a comment, saves, fixes earlier entries in a list below, and exports a month as an Excel file. A slide-out menu has pages for entry, projects, and Excel files, where several months are exported and earlier files restored. Yellow header, large text, one screen. Also known as a timesheet or tidrapport.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'none'">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -46,22 +46,31 @@ dialog{border:0;border-radius:14px;padding:22px;width:min(420px,calc(100% - 36px
 dialog::backdrop{background:#000a}
 dialog p{margin:0 0 18px;font-size:20px;font-weight:600}
 dialog div{display:grid;gap:10px}
-dialog h2{margin-top:0}
 #bar{display:flex;justify-content:space-between;align-items:center;gap:12px}
 #menu{min-height:44px;color:#191813;border-color:#191813;flex:none}
-#menuBox p{font-size:17px;font-weight:400}
-#found p{margin:0;font-weight:600}
-#found:not(:empty){margin-bottom:18px}
-#found.bad{color:var(--bad)}
-#edit,#menuBox{max-height:calc(100dvh - 24px);overflow-y:auto}
-dialog #nameMsg{margin:0;font-size:17px;color:var(--bad)}
+#drawer{margin:0 0 0 auto;width:min(300px,82vw);height:100dvh;max-height:none;border-radius:0;padding:22px 18px}
+#drawer[open]{display:flex;flex-direction:column;justify-content:space-between;animation:slide .22s ease-out}
+@keyframes slide{from{transform:translateX(100%)}}
+@media(prefers-reduced-motion:reduce){#drawer[open]{animation:none}}
+#drawer nav{display:grid;gap:6px}
+#drawer nav button{text-align:left;font-size:21px;border-color:transparent}
+#drawer nav button[aria-current]{background:#ffd21f;color:#191813}
+#page-projects>*,#page-files>h2:first-child{margin-top:0}
+#nameMsg{margin:0;font-weight:600;color:var(--bad)}
 #nameMsg:empty{display:none}
-#details{gap:16px}
+#details{display:grid;gap:16px}
 #names{margin-bottom:18px}
-#names button{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:10px 0;overflow-wrap:anywhere}
+#names button{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:12px 0;overflow-wrap:anywhere}
 #names span{display:block;color:var(--soft);font-size:16px;font-weight:400}
-#new,#done{width:100%}
-#done{margin-top:10px}
+#new,#page-files>button{width:100%;margin-top:12px}
+#page-files p{margin:0}
+#months label{display:flex;align-items:center;gap:14px;min-height:60px;padding:8px 0;border-bottom:1px solid var(--line)}
+#months input{flex:none;width:28px;height:28px;min-height:0;margin:0;padding:0;appearance:auto;-webkit-appearance:auto;accent-color:light-dark(#191813,#ffd21f)}
+#months span span,#restored span{display:block;color:var(--soft);font-size:16px;font-weight:400}
+#restored li{padding:10px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+#sendMsg:not(:empty){margin-top:12px;font-weight:600}
+#found p{font-weight:600;margin-top:10px}
+#found.bad{color:var(--bad)}
 #export label,#send{margin-top:12px;width:100%}
 #export p{margin:0}
 .more{width:100%;margin-top:16px}
@@ -81,6 +90,7 @@ dialog #nameMsg{margin:0;font-size:17px;color:var(--bad)}
 </ol>
 </main>
 <main id="app" hidden>
+<div id="page-entry">
 <form id="form" autocomplete="off" novalidate>
   <label class="wide">Projekt<select id="project"></select></label>
   <button id="projects" class="wide" type="button">Hantera projekt</button>
@@ -101,14 +111,12 @@ dialog #nameMsg{margin:0;font-size:17px;color:var(--bad)}
 </section>
 <h2>Senaste</h2>
 <div id="list"></div>
-</main>
-<dialog id="ask"><p id="askText"></p><div><button id="yes" class="main">Ta bort</button><button id="no">Behåll</button></div></dialog>
-<dialog id="edit">
-<h2 id="editTitle">Projekt</h2>
+</div>
+
+<div id="page-projects" hidden>
 <section id="nameList">
   <ul id="names"></ul>
   <button id="new" class="main" type="button">Nytt projekt</button>
-  <button id="done" type="button">Klar</button>
 </section>
 <form id="add" autocomplete="off" novalidate hidden>
   <label class="wide">Namn<input id="name"></label>
@@ -119,19 +127,35 @@ dialog #nameMsg{margin:0;font-size:17px;color:var(--bad)}
   <button id="back" type="button" class="wide">Tillbaka</button>
   <button id="drop" type="button" class="wide">Ta bort</button>
 </form>
-</dialog>
-<dialog id="menuBox">
-<h2>Återställ från Excel</h2>
+</div>
+
+<div id="page-files" hidden>
+<h2>Exportera</h2>
+<p id="pickText"></p>
+<div id="months"></div>
+<p id="sendMsg" role="status"></p>
+<button id="sendMany" class="main" type="button">Exportera</button>
+<h2>Återställ</h2>
 <p>För ny telefon eller tom app. Välj de Excel-filer du har exporterat, gärna flera på en gång. Av filer för samma månad används den nyaste.</p>
 <div id="found" role="status"></div>
-<div>
-  <input id="files" type="file" multiple accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
-  <button id="pick" class="main" type="button">Välj filer</button>
-  <button id="restore" class="main" type="button" hidden>Återställ</button>
-  <button id="close" type="button">Stäng</button>
+<input id="files" type="file" multiple accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
+<button id="pick" type="button">Välj filer</button>
+<button id="restore" class="main" type="button" hidden>Återställ</button>
+<button id="stop" type="button" hidden>Avbryt</button>
+<h2>Återställda filer</h2>
+<ul id="restored"></ul>
 </div>
+</main>
+<dialog id="ask"><p id="askText"></p><div><button id="yes" class="main">Ta bort</button><button id="no">Behåll</button></div></dialog>
+<dialog id="drawer" aria-label="Meny">
+<nav>
+  <button type="button" data-page="entry">Ny tid</button>
+  <button type="button" data-page="projects">Projekt</button>
+  <button type="button" data-page="files">Excel-filer</button>
+</nav>
+<button id="close" type="button">Stäng</button>
 </dialog>
-<script src="excel.js?v=4"></script>
-<script src="app.js?v=4"></script>
+<script src="excel.js?v=5"></script>
+<script src="app.js?v=5"></script>
 </body>
 </html>
