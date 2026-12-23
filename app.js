@@ -12,7 +12,7 @@
 const $ = id => document.getElementById(id);
 const KEY = "tidrapport", DRAFT = "tidrapport-utkast";
 const SHOWN = 20;                    // antal poster i listan "Senaste"
-const DAY = 8;                       // varna när en dag får fler timmar än så här
+const DAY = 8;                       // en hel arbetsdag: grön i kalendern, varning om det blir mer
 const REMIND_AFTER = 7 * 864e5;      // påminn överst efter sju dagar
 // Uppgifter om ett projekt. Alla är frivilliga och följer med i Excel, sist på varje rad.
 // En ny rad här räcker för att lägga till en uppgift. Lägg den sist.
@@ -29,7 +29,8 @@ let data;
 let editing = null;                  // Id för posten som ändras, annars null
 let dateTouched = false;
 let openProject = null;              // namnet på projektet som ändras, null för ett nytt
-let fromMonth = false;               // posten som ändras öppnades från månadsöversikten
+let fromMonth = false;               // formuläret öppnades från månadsöversikten
+let pickedDay = null;                // dagen som är vald i kalendern, null för hela månaden
 let fromEntry = false;               // projektsidan öppnades med knappen på sidan Ny tid
 
 // ---------- Hjälp ----------
@@ -86,7 +87,7 @@ $("menu").onclick = () => $("drawer").showModal();
 $("close").onclick = () => $("drawer").close();
 $("drawer").onclick = ev => {
   const target = ev.target.closest("[data-page]");
-  if (target) { $("drawer").close(); fromEntry = fromMonth = false; go(target.dataset.page); }
+  if (target) { $("drawer").close(); pickedDay = null; fromEntry = fromMonth = false; go(target.dataset.page); }
   else if (ev.target === $("drawer") && ev.clientX < $("drawer").getBoundingClientRect().left) $("drawer").close();
 };
 
@@ -117,6 +118,7 @@ function mode(id) {
   setTitle();
   $("save").textContent = id ? "Spara ändring" : "Spara";
   $("cancel").hidden = $("remove").hidden = !id;
+  $("clear").hidden = !!id;                          // vid ändring finns Avbryt i stället
 }
 function clearForm() {
   mode(null); dateTouched = false;
@@ -170,6 +172,8 @@ function finish(text, warn) {
   if (fromMonth) { go("month"); $("monthMsg").textContent = text; }
   else say(text, false, warn);
 }
+// Tömmer bara formuläret. Sparade tider rörs aldrig.
+$("clear").onclick = () => { clearForm(); setProject(""); say(""); };
 $("cancel").onclick = () => { clearForm(); say(""); finish(""); };
 $("remove").onclick = () => {
   const e = data.entries.find(x => x.id === editing);
@@ -518,24 +522,51 @@ function drawOverview() {
     return li;
   };
   $("totals").replaceChildren(...names.map(n => row(n, entries.filter(e => e.project === n))), row("Totalt", entries));
-  // Vardagar till och med i går utan någon post. Helgdagar räknas som vanliga vardagar.
-  const used = new Set(entries.map(e => e.date)), empty = [];
-  for (const d = new Date(month + "-01T12:00:00"); ; d.setDate(d.getDate() + 1)) {
-    const iso = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-    if (monthOf(iso) !== month || iso >= today()) break;
-    if (d.getDay() % 6 && !used.has(iso)) empty.push(d.getDate());
-  }
-  $("empty").textContent = entries.length && empty.length ? "Vardagar utan tid: " + empty.join(", ") + "." : "";
+  if (pickedDay && monthOf(pickedDay) !== month) pickedDay = null;
+  drawCalendar(month, entries);
+  const shown = pickedDay ? entries.filter(e => e.date === pickedDay) : entries;
+  $("totals").hidden = !!pickedDay;
+  $("dayButtons").hidden = !pickedDay;
+  $("daysTitle").textContent = pickedDay ? dayName(pickedDay) : "Dag för dag";
   $("days").replaceChildren();
-  if (!entries.length) $("days").textContent = "Inga tider den här månaden.";
-  drawEntries($("days"), entries, day => {
+  if (!shown.length) $("days").textContent = pickedDay ? "Inga tider den här dagen." : "Inga tider den här månaden.";
+  drawEntries($("days"), shown, day => {
     const total = sum(entries.filter(e => e.date === day), "hours");
-    const h = make("h3", dayName(day), "total");
+    const h = make("h3", pickedDay ? "Totalt" : dayName(day), "total");
     h.append(make("span", show(total) + " tim", total > DAY ? "warn" : ""));
     return h;
   }, e => { go("entry"); fromMonth = true; openEntry(e); });
 }
-$("which").onchange = () => { $("monthMsg").textContent = ""; drawOverview(); };
+// Grön: 8 timmar. Gul: mer. Röd: en vardag som har varit och har mindre.
+// Helger med mindre än 8 timmar, dagens datum och kommande dagar får ingen röd färg.
+function drawCalendar(month, entries) {
+  const cells = ["må", "ti", "on", "to", "fr", "lö", "sö"].map(d => make("span", d));
+  const d = new Date(month + "-01T12:00:00");
+  for (let i = (d.getDay() + 6) % 7; i > 0; i--) cells.push(make("span", ""));   // veckan börjar på måndag
+  for (; d.getMonth() + 1 === Number(month.slice(5)); d.setDate(d.getDate() + 1)) {
+    const iso = `${month}-${pad(d.getDate())}`, list = entries.filter(e => e.date === iso), hours = sum(list, "hours");
+    const weekday = d.getDay() % 6 !== 0;
+    const color = hours === DAY ? "green" : hours > DAY ? "yellow" : weekday && iso < today() ? "red" : "";
+    const b = make("button", "", color);
+    b.type = "button";
+    b.append(make("b", d.getDate()), make("small", hours ? show(hours) : list.length ? "km" : ""));
+    b.setAttribute("aria-label", `${dayName(iso)}, ${show(hours)} timmar`);
+    b.setAttribute("aria-pressed", iso === pickedDay);
+    if (iso === today()) b.setAttribute("aria-current", "date");
+    b.onclick = () => { pickedDay = pickedDay === iso ? null : iso; $("monthMsg").textContent = ""; drawOverview(); };
+    cells.push(b);
+  }
+  $("calendar").replaceChildren(...cells);
+}
+$("whole").onclick = () => { pickedDay = null; $("monthMsg").textContent = ""; drawOverview(); };
+$("addDay").onclick = () => {
+  const day = pickedDay;
+  if (editing) clearForm();
+  go("entry"); fromMonth = true;
+  $("date").value = day; dateTouched = true;
+  warnLongDay(); keepDraft();
+};
+$("which").onchange = () => { pickedDay = null; $("monthMsg").textContent = ""; drawOverview(); };
 
 // Appen kan ligga öppen i flera dagar: rätta datum och påminnelse när den visas igen.
 document.addEventListener("visibilitychange", () => {

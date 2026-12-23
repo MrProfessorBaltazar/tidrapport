@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Tidrapport</title>
-<meta name="claude:search" content="A Swedish time reporting form for a phone. A person sets up projects with their numbers, references and status, picks a project, enters hours, kilometres and a comment, saves, fixes earlier entries in a list below, and exports a month as an Excel file. A slide-out menu has pages for entry, a month overview, projects, and Excel files, where several months are exported and earlier files restored. Yellow header, large text, one screen. Also known as a timesheet or tidrapport.">
+<meta name="claude:search" content="A Swedish time reporting form for a phone. A person sets up projects with their numbers, references and status, picks a project, enters hours, kilometres and a comment, saves, fixes earlier entries in a list below, and exports a month as an Excel file. A slide-out menu has pages for entry, a month overview with a color-coded calendar, projects, and Excel files, where several months are exported and earlier files restored. Yellow header, large text, one screen. Also known as a timesheet or tidrapport.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'none'">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -41,6 +41,20 @@ button:disabled{opacity:.55}
 #page-month p{margin:12px 0 0}
 #page-month p:empty{display:none}
 #monthMsg{font-weight:600}
+#page-month #legend{color:var(--soft);font-size:16px}
+#saveRow{display:flex;gap:10px}
+#save{flex:4}
+#clear{flex:1;padding:4px 2px;font-size:17px}
+#calendar{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px;margin-top:16px}
+#calendar span{text-align:center;color:var(--soft);font-size:15px}
+#calendar button{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:50px;padding:2px 0;line-height:1.2;font-weight:400}
+#calendar small{font-size:14px;min-height:1.2em}
+#calendar .green{background:#1b7a3d;border-color:#1b7a3d;color:#fff}
+#calendar .red{background:#c4271b;border-color:#c4271b;color:#fff}
+#calendar .yellow{background:#ffd21f;border-color:#ffd21f;color:#191813}
+#calendar [aria-current]{border:2.5px solid var(--ink)}
+#calendar [aria-pressed=true]{outline:3px solid var(--ink);outline-offset:1px}
+#dayButtons{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:10px}
 #totals{margin-top:16px}
 #totals li{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(76px,auto);gap:0 14px;padding:10px 0;border-bottom:1px solid var(--line)}
 #totals li:last-child{font-weight:700;border-bottom:0}
@@ -107,7 +121,7 @@ dialog div{display:grid;gap:10px}
   <label class="wide">Datum<input id="date" type="date"></label>
   <label class="wide">Kommentar<textarea id="comment" rows="2"></textarea></label>
   <p id="msg" class="wide" role="status"></p>
-  <button id="save" class="main wide">Spara</button>
+  <div id="saveRow" class="wide"><button id="save" class="main">Spara</button><button id="clear" type="button">Rensa</button></div>
   <button id="cancel" type="button" hidden>Avbryt</button>
   <button id="remove" type="button" hidden>Ta bort</button>
 </form>
@@ -124,9 +138,11 @@ dialog div{display:grid;gap:10px}
 <div id="page-month" hidden>
 <label>Månad<select id="which"></select></label>
 <p id="monthMsg" role="status"></p>
+<div id="calendar"></div>
+<p id="legend">Grön är 8 timmar, gul är mer och röd är mindre.</p>
 <ul id="totals"></ul>
-<p id="empty"></p>
-<h2>Dag för dag</h2>
+<h2 id="daysTitle">Dag för dag</h2>
+<div id="dayButtons" hidden><button id="addDay" type="button">Lägg till tid</button><button id="whole" type="button">Visa alla</button></div>
 <div id="days"></div>
 </div>
 
@@ -173,7 +189,7 @@ dialog div{display:grid;gap:10px}
 </nav>
 <button id="close" type="button">Stäng</button>
 </dialog>
-<script src="excel.js?v=6"></script>
-<script src="app.js?v=6"></script>
+<script src="excel.js?v=7"></script>
+<script src="app.js?v=7"></script>
 </body>
 </html>

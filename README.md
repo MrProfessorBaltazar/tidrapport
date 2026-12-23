@@ -14,11 +14,13 @@ A phone page for logging project, hours, kilometres and a comment, with an Excel
 **Meny** slides out with four pages:
 
 - **Ny tid**: enter time, export one month, and see and change the latest entries.
-- **Månadsöversikt**: hours and km per project for a month, weekdays without time, and every entry day by day. Tap an entry to correct it.
+- **Månadsöversikt**: a calendar, hours and km per project, and every entry day by day. In the calendar, green is 8 hours, yellow is more and red is a past weekday with less. Tap a day to see only that day or add time to it. Tap an entry to correct it.
 - **Projekt**: all projects. Tap one to see and change its details.
 - **Excel-filer**: export one or several months at once, restore from files, and see which files have been restored.
 
-If all entries for a day add up to more than 8 hours, the app says so. It can always be saved anyway. Public holidays are not known to the app, so they show up among weekdays without time.
+If all entries for a day add up to more than 8 hours, the app says so. It can always be saved anyway. Public holidays are not known to the app, so they turn red in the calendar.
+
+**Rensa** empties the entry form. It never touches saved entries.
 
 Exporting several months gives one file per month, shared together. The app shows when a month was last exported from this phone, but it can't check that the file was actually saved in OneDrive.
 
