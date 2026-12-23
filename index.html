@@ -3,9 +3,10 @@
 <head>
 <meta charset="utf-8">
 <title>Tidrapport</title>
-<meta name="claude:search" content="A Swedish time reporting form for a phone. A person picks a project, enters hours, kilometres and a comment, saves, and fixes earlier entries in a list below. Yellow header, large text, one screen. Also known as a timesheet or tidrapport.">
+<meta name="claude:search" content="A Swedish time reporting form for a phone. A person picks a project, enters hours, kilometres and a comment, saves, fixes earlier entries in a list below, and exports a month as an Excel file. Yellow header, large text, one screen. Also known as a timesheet or tidrapport.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src https://graph.microsoft.com https://login.microsoftonline.com; frame-src https://login.microsoftonline.com">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'none'">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Tidrapport">
 <link rel="apple-touch-icon" href="icon.png">
 <link rel="icon" href="icon.png">
@@ -20,7 +21,7 @@ header>div,main{max-width:560px;margin:auto;padding:18px 18px}
 h1{font-size:32px;line-height:1.1;margin:0}
 h2{font-size:23px;margin:36px 0 4px}
 h3{font-size:16px;color:var(--soft);margin:18px 0 0;font-weight:600}
-#demo{margin:6px 0 0;font-size:16px}
+#remind{margin:6px 0 0;font-size:16px}
 form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 12px}
 label{display:block;font-weight:600}
 .wide{grid-column:1/-1}
@@ -37,7 +38,7 @@ button:disabled{opacity:.55}
 #msg{margin:0;font-weight:600;min-height:1.45em}
 #msg.bad{color:var(--bad)}
 ul{list-style:none;margin:0;padding:0}
-li button{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 14px;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:12px 0;font-weight:400}
+#list li button{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 14px;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:12px 0;font-weight:400}
 li b,li span{overflow-wrap:anywhere}
 li .n{text-align:right;font-weight:600}
 li .c{color:var(--soft);font-size:16px}
@@ -45,13 +46,33 @@ dialog{border:0;border-radius:14px;padding:22px;width:min(420px,calc(100% - 36px
 dialog::backdrop{background:#000a}
 dialog p{margin:0 0 18px;font-size:20px;font-weight:600}
 dialog div{display:grid;gap:10px}
+dialog h2{margin-top:0}
+dialog #nameMsg{margin:10px 0 0;font-size:17px;color:var(--bad)}
+#names li{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+#names button{min-height:44px;flex:none}
+#done{width:100%;margin-top:18px}
+#export label,#send{margin-top:12px;width:100%}
+#export p{margin:0}
+.more{width:100%;margin-top:16px}
+#install li{margin:12px 0}
 </style>
 </head>
 <body>
-<header><div><h1 id="title">Tidrapport</h1><p id="demo" hidden>Testläge med påhittade exempel. Inget sparas i Excel.</p></div></header>
-<main>
+<header><div><h1 id="title">Tidrapport</h1><p id="remind" hidden></p></div></header>
+<main id="install" hidden>
+<h2>Lägg appen på hemskärmen</h2>
+<p>Tiderna sparas i appen på hemskärmen, inte i Safari.</p>
+<ol>
+  <li>Tryck på Dela. Knappen kan ligga under de tre prickarna.</li>
+  <li>Välj Lägg till på hemskärmen.</li>
+  <li>Låt Öppna som webbapp vara på, om det visas.</li>
+  <li>Öppna Tidrapport från den nya ikonen.</li>
+</ol>
+</main>
+<main id="app" hidden>
 <form id="form" autocomplete="off" novalidate>
   <label class="wide">Projekt<select id="project"></select></label>
+  <button id="projects" class="wide" type="button">Lägg till eller ta bort projekt</button>
   <label>Timmar<input id="hours" inputmode="decimal" placeholder="7,5"></label>
   <label>Körda km<input id="km" inputmode="decimal" placeholder="Valfritt"></label>
   <label class="wide">Datum<input id="date" type="date"></label>
@@ -61,11 +82,18 @@ dialog div{display:grid;gap:10px}
   <button id="cancel" type="button" hidden>Avbryt</button>
   <button id="remove" type="button" hidden>Ta bort</button>
 </form>
+<section id="export">
+<h2>Till Excel</h2>
+<p id="state"></p>
+<label>Månad<select id="month"></select></label>
+<button id="send" class="main" type="button">Exportera månaden</button>
+</section>
 <h2>Senaste</h2>
 <div id="list"></div>
 </main>
 <dialog id="ask"><p id="askText"></p><div><button id="yes" class="main">Ta bort</button><button id="no">Behåll</button></div></dialog>
-<script src="config.js"></script>
+<dialog id="edit"><h2>Projekt</h2><form id="add" autocomplete="off"><label class="wide">Nytt projekt<input id="name"></label><button class="main wide">Lägg till</button></form><p id="nameMsg" role="status"></p><ul id="names"></ul><button id="done" type="button">Klar</button></dialog>
+<script src="excel.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

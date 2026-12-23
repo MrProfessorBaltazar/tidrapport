@@ -1,55 +1,35 @@
 # Tidrapport
 
-A phone page where one person enters project, hours, kilometres and a comment. Each entry becomes a row in `Tidrapport.xlsx` on their OneDrive for Business. There is no server and no database.
+A phone page for logging project, hours, kilometres and a comment, with an Excel file per month for billing. There is no sign-in, no server and no database.
 
-## How it fits together
+## How it works
 
-- **The page** is three small files (`index.html`, `app.js`, `config.js`) plus Microsoft's own sign-in library, `msal-browser.min.js` (version 5.31.0).
-- **The Excel file** holds two tables. `Tid` gets the entries. `Projekt` is the list shown on the phone.
-- **Signing in** uses the owner's normal Microsoft account. The page stores no password.
+- Entries are saved on the phone that was used. They are never sent anywhere until the user exports.
+- **Exportera månaden** makes `Tidrapport 2026-12.xlsx` and opens the iPhone's share menu. From there it can be saved to OneDrive or sent by email.
+- Export as often as needed. Each file holds the whole month so far, so the newest file replaces the older one. Never add two files for the same month together.
+- The app shows which months have changes that are not exported, and reminds at the top after seven days.
 
-## Set up once
+## Put it online
 
-**1. Excel file.** Put `Tidrapport.xlsx` at the top level of the user's OneDrive. In the `Projekt` sheet, replace `Exempelprojekt` with the real projects, one per row.
+Upload the files to a public GitHub repository, then choose Settings, Pages, Deploy from a branch, `main` and `/ (root)`. The address is `https://USERNAME.github.io/tidrapport/`.
 
-**2. Web address.** Put the other files on any static web host, for example GitHub Pages, and note the exact address, such as `https://name.github.io/tidrapport/`. The files hold no time entries, so they can be public.
+## Set up a phone
 
-**3. Let the page sign in.** Someone with admin rights in the user's Microsoft 365 does this:
+1. Open the address in Safari, tap Share and choose Add to Home Screen. Leave Open as Web App on if it is shown.
+2. Open Tidrapport from the new icon and add the projects.
+3. Save one entry, export the month, and open the file in Excel.
 
-1. Open https://entra.microsoft.com, then App registrations, then New registration.
-2. Name it `Tidrapport` and choose accounts in this organization only.
-3. Under Redirect URI, choose Single-page application (SPA) and paste the exact address from step 2, including the last `/`.
-4. Copy the Application (client) ID and Directory (tenant) ID into `config.js`, and upload that file again.
-5. Under API permissions, add Microsoft Graph, Delegated, `Files.ReadWrite`. If the user is told that they need admin approval when signing in, choose Grant admin consent here.
+Several people can use the same address. Each phone has its own projects and entries.
 
-`Files.ReadWrite` lets the page reach all files in the user's own OneDrive, not only this one. The page only ever uses the file named in `config.js`. Only let people you trust change the files on the web host.
+## Important
 
-**4. The phone.** Open the address in Safari, sign in and choose to stay signed in. Then tap Share and Add to Home Screen.
+- **The exported files are the only backup.** If the phone is lost, or the icon or the website data is deleted, everything not exported is gone. Entries cannot be loaded back from an Excel file. Export at least once a week.
+- **Corrections** are best made in the app and exported again. Changes made in an exported file are lost when a newer file replaces it.
+- **Keep the web address.** The entries belong to it, so a new address starts empty.
 
-**5. Try it for real.** Save one entry, change it, then delete it. Do it once more with the Excel file open on the computer.
+## Files
 
-## Moving it to another person
-
-Each person gets their own copy of the page, their own Excel file and their own sign-in setup. Nothing is shared between the copies. To set up a second person:
-
-1. Copy all the files to a new web address, for example a second GitHub repository with its own GitHub Pages address.
-2. Repeat steps 1 to 5 above in that person's Microsoft 365, starting from an empty `Tidrapport.xlsx`.
-3. Change only `config.js` in the new copy: `clientId`, `tenantId` and, if needed, `excelFile`. No other file holds anything tied to an account.
-
-The account must be a Microsoft 365 work or school account. Microsoft does not support adding table rows this way on a personal OneDrive.
-
-## Daily use
-
-- **New project:** add a row in the `Projekt` sheet. It shows up the next time the page is opened.
-- **Finished project:** delete its row. Old entries stay.
-- **Billing:** use the `Tid` sheet, or link to it from the billing file.
-- **Sorting** the `Tid` table is fine.
-- **Older entries:** the phone lists the 20 latest. Change older ones in Excel.
-- **Do not** rename the tables, change the order of the columns, or delete the hidden `Id` column. The phone uses `Id` to find the right row. Rows typed by hand without an `Id` are left alone and not shown on the phone.
-
-## If something goes wrong
-
-- **"Excel-filen är låst"**: close the file on the computer and save again. The text is still in the form. This should be rare if AutoSave is on.
-- **"Hittar inte Tidrapport.xlsx"**: the file was moved or renamed. Move it back or change `excelFile` in `config.js`.
-- **Asked to sign in again**: Microsoft renews this kind of sign-in about once a day. Normally the screen only flickers. Sometimes a new sign-in is needed.
-- **A mistake in the file**: in OneDrive, right-click the file and choose Version history.
+- `index.html`: the page and its styling
+- `app.js`: saving, projects, list and export
+- `excel.js`: builds the Excel file
+- `icon.png`: the home screen icon
